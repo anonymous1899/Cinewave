@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { artworkCandidates } from '../src/artwork.ts';
+import { spotlight } from '../src/spotlight.ts';
+test('artwork recovers with a smaller image and a restricted backend fallback', () => {
+ const candidates=artworkCandidates('https://image.tmdb.org/t/p/w780/a.jpg','http://localhost:8000');
+ assert.equal(candidates.length,3);
+ assert.match(candidates[1], /w342/);
+ assert.match(candidates[2], /\/artwork\?url=/);
+ assert.deepEqual(artworkCandidates('https://attacker.test/a.jpg','http://localhost:8000'),['https://attacker.test/a.jpg']);
+ assert.deepEqual(artworkCandidates('','http://localhost:8000'),[]);
+});
+test('spotlight mixes shelves, skips missing art and changes with refresh', () => {
+ const movie=id=>({id,poster:'https://example.com/'+id});
+ const shelves=[{items:[movie('a'),movie('b'),{id:'empty'}]},{items:[movie('a'),movie('c'),movie('d')]}];
+ assert.deepEqual(spotlight(shelves,0,3).map(m=>m.id),['a','b','c']);
+ assert.deepEqual(spotlight(shelves,3,3).map(m=>m.id),['d','a','b']);
+ assert.deepEqual(spotlight([],10),[]);
+});
