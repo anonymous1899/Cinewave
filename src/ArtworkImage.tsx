@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Image as NativeImage, type ImageProps, type ImageBackgroundProps, StyleSheet, View, Pressable, Text } from 'react-native';
+import { Image as NativeImage, type ImageProps, type ImageBackgroundProps, StyleSheet, Platform, View, Pressable, Text } from 'react-native';
 import { artworkCandidates } from './artwork';
 import { colors as C } from './theme';
 
@@ -10,7 +10,8 @@ export function Image(props: ImageProps) {
   return <RecoveringImage key={`${base}:${uri}`} {...props} uri={uri} base={base} />;
 }
 function RecoveringImage({ uri, base, onError, ...props }: ImageProps & { uri: string; base: string }) {
-  const choices = artworkCandidates(uri, base);
+  const candidates = artworkCandidates(uri, base);
+  const choices = Platform.OS !== 'web' && candidates.length > 1 && candidates[candidates.length - 1].includes('/artwork?') ? [candidates[candidates.length - 1], ...candidates.slice(0, -1)] : candidates;
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const failed = !!uri && attempt >= choices.length;

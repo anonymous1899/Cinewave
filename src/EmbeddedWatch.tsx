@@ -1,10 +1,10 @@
-import { Image } from './ArtworkImage';
+import { Image, ArtworkBackend } from './ArtworkImage';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Share, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { BrandMark, BrandLoading } from './Brand';
+import { BrandLoading } from './Brand';
 import { Api } from './api';
 import type { Movie, Season } from './catalog';
 import EmbedSurface from './EmbedSurface';
@@ -14,7 +14,7 @@ import { colors as C } from './theme';
 
 type Playback = { movie: Movie; season: number; episode: number };
 type Progress = Playback & { seconds: number };
-export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelect }: { api: Api; playback: Playback; progress?: Progress; onProgress: (p: Progress) => void; onClose: () => void; onSelect: (movie: Movie) => void }) {
+export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelect, saved, onToggleSaved }: { api: Api; playback: Playback; progress?: Progress; onProgress: (p: Progress) => void; onClose: () => void; onSelect: (movie: Movie) => void; saved: boolean; onToggleSaved: (movie: Movie) => void }) {
   const { width, height } = useWindowDimensions();
   const landscape = Platform.OS !== 'web' && width > height;
   const [rotating, setRotating] = useState(false);
@@ -40,7 +40,19 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   const [busy, setBusy] = useState(true); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [cast, setCast] = useState<Movie['cast']>([]);
   const [related, setRelated] = useState<Movie[]>([]);
-  useEffect(() => { const c = new AbortController(); api.recommendations(playback.movie.id, c.signal).then(setRelated).catch(() => {}); return () => c.abort(); }, [api, playback.movie.id]);
+  const [relatedError, setRelatedError] = useState(false);
+  const [relatedLoading, setRelatedLoading] = useState(true);
+  const [relatedRetry, setRelatedRetry] = useState(0);
+  useEffect(() => {
+    const c = new AbortController(); setRelatedLoading(true); setRelatedError(false);
+    (async () => {
+      let titles: Movie[] = [];
+      try { titles = await api.recommendations(playback.movie.id, c.signal); } catch { if (c.signal.aborted) return; }
+      if (!titles.length) titles = (await api.home(playback.movie.series ? 'western' : 'home', c.signal)).flatMap(shelf => shelf.items);
+      if (!c.signal.aborted) setRelated([...new Map(titles.filter(item => item.id !== playback.movie.id).map(item => [item.id, item])).values()].slice(0, 16));
+    })().catch(() => { if (!c.signal.aborted) setRelatedError(true); }).finally(() => { if (!c.signal.aborted) setRelatedLoading(false); });
+    return () => c.abort();
+  }, [api, playback.movie.id, playback.movie.series, relatedRetry]);
   const [castError, setCastError] = useState(false);
   const [episodeError, setEpisodeError] = useState(''); const [retry, setRetry] = useState(0);
   useEffect(() => { const c = new AbortController(); setCastError(false); api.credits(playback.movie.id, c.signal).then(setCast).catch(() => { if (!c.signal.aborted) setCastError(true); }); return () => c.abort(); }, [api, playback.movie.id, retry]);
@@ -80,30 +92,34 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   }, [selection, movie, season, episode]);
   function choose(s: number, e: number) { setStartAt(resume.current?.season === s && resume.current?.episode === e ? resume.current.seconds : 0); setSeason(s); setEpisode(e); setSeasonInput(String(s)); setEpisodeInput(String(e)); setError(''); setLoadedUrl(''); }
   function retryPlayer() { setStartAt(resume.current?.season === season && resume.current?.episode === episode ? resume.current.seconds : 0); setError(''); setLoadedUrl(''); setRetry(n => n + 1); }
-  return <SafeAreaView style={styles.screen}>
-    <View style={[styles.header, landscape && { padding: 4 }]}><Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={onClose} style={styles.close}><Ionicons name="arrow-back" size={23} color={C.text} /></Pressable><BrandMark size={42}/><View style={{ flex: 1 }}><Text style={styles.kicker}>CINEWAVE · NOW SHOWING</Text><Text numberOfLines={1} style={styles.title}>{movie.title}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={landscape ? 'Rotate to portrait' : 'Rotate to landscape'} disabled={rotating} onPress={rotate} style={styles.close}><Ionicons name="phone-landscape-outline" size={24} color={C.accent}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Player controls help" onPress={() => Alert.alert('Audio & subtitles', 'Use the controls inside the video to select available audio or subtitles. Dubbed tracks are only available when supplied for this title. This player does not expose an audio-language selector to the app.')} style={styles.close}><Ionicons name="help-circle-outline" size={24} color={C.accent}/></Pressable></View>
+  return <ArtworkBackend.Provider value={api.base}><SafeAreaView style={styles.screen}>
+    {!landscape && <View style={[styles.header, { padding: 6 }]}><Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={onClose} style={styles.close}><Ionicons name="arrow-back" size={23} color={C.text}/></Pressable><Text style={styles.kicker}>NOW SHOWING</Text></View>}
     <View style={[styles.player, landscape && { flex: 1, aspectRatio: undefined, maxHeight: undefined }]}>
       {!busy && !error && !!url && <EmbedSurface key={`${url}:${retry}`} url={url} provider={provider} onLoaded={() => { setLoadedUrl(url); setLoading(false); }} onFailure={message => { setError(message); setLoading(false); }} onMessage={receive} />}
       {(busy || loading) && !error && <View pointerEvents="none" style={styles.overlay}><BrandLoading compact label="Setting the scene…"/></View>}
       {!!error && <View accessibilityRole="alert" style={styles.overlay}><Ionicons name="alert-circle-outline" size={28} color={C.accent} /><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={retryPlayer}><Text style={styles.buttonText}>Retry player</Text></Pressable></View>}
+      {Platform.OS !== 'web' && <Pressable accessibilityRole="button" accessibilityLabel={landscape ? 'Exit fullscreen' : 'Fullscreen'} disabled={rotating} onPress={rotate} style={{ position: 'absolute', right: 12, top: 12, padding: 10, borderRadius: 12, backgroundColor: '#000B' }}><Ionicons name={landscape ? 'contract-outline' : 'expand-outline'} size={24} color="#fff"/></Pressable>}
     </View>
     <ScrollView style={{ flex: 1, display: landscape ? 'none' : 'flex' }} contentContainerStyle={{ padding: 20, gap: 12 }}>
       <View style={{ flexDirection: 'row', gap: 16, marginBottom: 8 }}>
         {!!movie.poster && <Image source={{ uri: movie.poster }} style={{ width: 74, height: 110, borderRadius: 14 }} />}
         <View style={{ flex: 1, justifyContent: 'center', gap: 9 }}><Text style={{ color: C.text, fontSize: 24, fontWeight: '800' }}>{movie.title}</Text><Text style={{ color: C.accent, fontSize: 12 }}>{[movie.year, movie.runtime, movie.score ? `★ ${movie.score}` : '', movie.series ? 'Series' : 'Film'].filter(Boolean).join('  ·  ')}</Text></View>
       </View>
-      <Text style={styles.sectionTitle}>Behind the story</Text><Text style={styles.body}>{movie.description || 'The synopsis is not available for this title yet.'}</Text>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={styles.sectionTitle}>The people on screen</Text>{!error && <Pressable accessibilityRole="button" onPress={retryPlayer}><Text style={{ color: C.accent, fontSize: 12 }}>Reload video</Text></Pressable>}</View>
-      {cast?.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 10 }}>{cast.map((person, i) => <View key={`${person.name}-${i}`} style={{ width: 106 }}><CastMember api={api} name={person.name} /><Text numberOfLines={2} style={{ color: C.text, fontSize: 12, fontWeight: '600' }}>{person.name}</Text><Text numberOfLines={2} style={{ color: C.muted, fontSize: 11, marginTop: 5 }}>{person.role}</Text></View>)}</ScrollView> : <Text style={styles.body}>{castError ? 'Cast details are temporarily unavailable.' : 'Cast details are not available for this title yet.'}</Text>}
-      {!!related.length && <><Text style={styles.sectionTitle}>More like this</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 12 }}>{related.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Watch ${item.title}`} onPress={() => onSelect(item)} style={{ width: 114 }}><Image source={{ uri: item.poster }} style={{ width: 114, height: 168, borderRadius: 16, backgroundColor: C.panel }} /><Text numberOfLines={2} style={{ color: C.text, fontSize: 12, fontWeight: '600', marginTop: 9 }}>{item.title}</Text><Text style={{ color: C.muted, fontSize: 11, marginTop: 5 }}>{item.year}</Text></Pressable>)}</ScrollView></>}
+      <View style={{ flexDirection: 'row', gap: 10 }}><Pressable accessibilityRole="button" onPress={() => onToggleSaved(movie)} style={styles.chip}><Text style={{ color: C.text }}>{saved ? '✓ In My List' : '+ Add to list'}</Text></Pressable><Pressable accessibilityRole="button" onPress={() => Share.share({ message: `${movie.title} — https://www.themoviedb.org/${movie.series ? 'tv' : 'movie'}/${movie.tmdbId}` }).catch(() => {})} style={styles.chip}><Text style={{ color: C.text }}>Share</Text></Pressable></View>
       {movie.series && <><Text style={styles.kicker}>SEASON {season} · EPISODE {episode}</Text>
         {!!episodeError && <Text style={styles.body}>{episodeError}</Text>}
         {!!seasons.length && <><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{seasons.map(s => <Pressable key={s.seasonNumber} accessibilityRole="button" style={[styles.chip, s.seasonNumber === season && styles.selected]} onPress={() => choose(s.seasonNumber, Number(s.episodes[0]?.episodeNumber || 1))}><Text style={{ color: s.seasonNumber === season ? C.bg : C.text }}>Season {s.seasonNumber}</Text></Pressable>)}</ScrollView><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{seasons.find(s => s.seasonNumber === season)?.episodes.map(e => <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`Play episode ${e.episodeNumber}: ${e.title}`} style={[styles.chip, Number(e.episodeNumber) === episode && styles.selected]} onPress={() => choose(season, Number(e.episodeNumber))}><Text numberOfLines={1} style={{ color: Number(e.episodeNumber) === episode ? C.bg : C.text }}>{e.episodeNumber}. {e.title}</Text></Pressable>)}</ScrollView></>}
         {!seasons.length && <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><TextInput accessibilityLabel="Season number" keyboardType="number-pad" value={seasonInput} onChangeText={setSeasonInput} style={styles.input} /><TextInput accessibilityLabel="Episode number" keyboardType="number-pad" value={episodeInput} onChangeText={setEpisodeInput} style={styles.input} /><Pressable accessibilityRole="button" style={styles.button} onPress={() => { const s = Number(seasonInput), e = Number(episodeInput); if (Number.isSafeInteger(s) && s > 0 && Number.isSafeInteger(e) && e > 0) choose(s, e); else setEpisodeError('Enter positive whole season and episode numbers.'); }}><Text style={styles.buttonText}>Play episode</Text></Pressable></View>}
       </>}
+      <Text style={styles.sectionTitle}>Behind the story</Text><Text style={styles.body}>{movie.description || 'The synopsis is not available for this title yet.'}</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={styles.sectionTitle}>The people on screen</Text>{!error && <Pressable accessibilityRole="button" onPress={retryPlayer}><Text style={{ color: C.accent, fontSize: 12 }}>Reload video</Text></Pressable>}</View>
+      {cast?.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 10 }}>{cast.map((person, i) => <View key={`${person.name}-${i}`} style={{ width: 106 }}><CastMember api={api} name={person.name} /><Text numberOfLines={2} style={{ color: C.text, fontSize: 12, fontWeight: '600' }}>{person.name}</Text><Text numberOfLines={2} style={{ color: C.muted, fontSize: 11, marginTop: 5 }}>{person.role}</Text></View>)}</ScrollView> : <Text style={styles.body}>{castError ? 'Cast details are temporarily unavailable.' : 'Cast details are not available for this title yet.'}</Text>}
+      {!related.length && <View style={{ paddingVertical: 16, gap: 12 }}><Text style={styles.sectionTitle}>For you</Text><Text style={styles.body}>{relatedLoading ? 'Finding your next watch…' : relatedError ? 'Recommendations could not load. Check your library connection.' : 'No recommendations are available yet.'}</Text>{!relatedLoading && <Pressable onPress={() => setRelatedRetry(n => n + 1)} accessibilityRole="button"><Text style={{ color: C.accent }}>Retry recommendations</Text></Pressable>}</View>}
+      {!!related.length && <><Text style={styles.sectionTitle}>For you</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 12 }}>{related.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Watch ${item.title}`} onPress={() => onSelect(item)} style={{ width: 114 }}><Image source={{ uri: item.poster }} style={{ width: 114, height: 168, borderRadius: 16, backgroundColor: C.panel }} /><Text numberOfLines={2} style={{ color: C.text, fontSize: 12, fontWeight: '600', marginTop: 9 }}>{item.title}</Text><Text style={{ color: C.muted, fontSize: 11, marginTop: 5 }}>{item.year}</Text></Pressable>)}</ScrollView></>}
+
 
 
     </ScrollView>
-  </SafeAreaView>;
+  </SafeAreaView></ArtworkBackend.Provider>;
 }
 const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: C.bg }, header: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 16 }, close: { padding: 10 }, kicker: { color: C.accent, fontSize: 9, letterSpacing: 1.4 }, title: { color: C.text, fontSize: 18, marginTop: 6 }, player: { width: '100%', aspectRatio: 16 / 9, maxHeight: 360, backgroundColor: '#000', borderBottomWidth: 2, borderBottomColor: C.line }, overlay: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center', padding: 0, backgroundColor: C.bg, gap: 16 }, sectionTitle: { color: C.text, fontSize: 17, fontWeight: '700', marginTop: 10 }, body: { color: C.muted, fontSize: 12, lineHeight: 20 }, button: { padding: 13, backgroundColor: C.accent, borderRadius: 24 }, buttonText: { color: C.bg, fontWeight: '700' }, chip: { padding: 12, borderWidth: 1, borderColor: C.line, borderRadius: 20, maxWidth: 240 }, selected: { backgroundColor: C.accent }, input: { color: C.text, borderColor: C.line, borderWidth: 1, padding: 12, borderRadius: 10, width: 56 } });

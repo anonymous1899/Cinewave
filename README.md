@@ -18,7 +18,7 @@ The default adapter is VidSrc, defined in `src/providers/embedded.ts`; VidLink r
 
 The integration loads public embeds only. It does not extract protected video streams or bypass access restrictions. The provider rejects iframe sandboxes, so embeds are unsandboxed. Native WebView navigation filters and popup interception remain enabled; web previews rely on browser popup protections.
 
-Autoplay is requested, but the provider may still require its own Play tap. Audio-track switching and subtitle Off commands are not exposed by the current embed API. These controls remain unresolved at app level and depend on the embedded player's menu. The help button is guidance, not a track selector. Physical-device playback, rotation and provider menus still need verification. A successful APK build does not guarantee third-party content availability.
+Autoplay is requested, but the provider may still require its own Play tap. Audio-track switching and subtitle Off commands are not exposed by the current embed API. These controls remain unresolved at app level and depend on the embedded player's menu. The former help button has been removed. The mobile fullscreen control requests landscape orientation; exiting returns to portrait. The embedded player retains its own controls. Physical-device playback, rotation and provider menus still need verification. A successful APK build does not guarantee third-party content availability.
 
 Cast portraits use matching public Wikipedia biographies; tapping a portrait opens its credits. Missing photos retain initials. Downloading embedded streams is not implemented.
 
@@ -83,3 +83,7 @@ Latest checks: 20 JavaScript tests and 18 Python tests passed; TypeScript passed
 - `backend/archive_source.py`: public Internet Archive catalogue integration.
 
 The legacy MovieBox backend launcher remains for reference. It previously returned a discontinued-version notice instead of requested movies; the app rejects the confirmed notice asset.
+
+## Latest player layout update
+
+Player details now include working Add to list and Share actions, episode selection before cast, and a For you section with fallback catalogue suggestions and visible retry states. Mobile artwork tries the restricted backend image endpoint first; failed portrait lookups can be retried. Expo was restarted with a cleared cache. These mobile changes still require physical-device verification; the downloadable APK predates this update. Dub switching and embedded-stream downloads remain unavailable through the current provider API.
