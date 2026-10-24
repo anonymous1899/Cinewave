@@ -5,18 +5,37 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useEvent } from 'expo';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Api } from './api';
 import type { Movie, Stream } from './catalog';
 import { colors as C } from './theme';
 type Playback = { movie: Movie; season: number; episode: number };
-type Progress = Playback & { seconds: number };
+type Progress = Playback & { seconds: number; event?: string };
 type Props = { api: Api; playback: Playback; onClose: () => void; progress?: Progress; onProgress: (p: Progress) => void };
 const serif = Platform.OS === 'ios' ? 'Georgia' : Platform.OS === 'web' ? 'Georgia, serif' : 'serif';
 function Player({ stream, playback, resume, record }: { stream: Stream; playback: Playback; resume: number; record: (p: Progress) => void }) {
   const last = useRef(resume); const startAt = useRef(resume); const callback = useRef(record); callback.current = record;
   const player = useVideoPlayer({ uri: stream.url, headers: stream.cookie ? { Cookie: stream.cookie } : undefined, contentType: stream.isHls ? 'hls' : /\.mpd(?:\?|$)/i.test(stream.url) ? 'dash' : 'auto' }, p => { p.timeUpdateEventInterval = 5; p.play(); });
   const { status, error } = useEvent(player, 'statusChange', { status: player.status });
+  const [audioTracks, setAudioTracks] = useState(player.availableAudioTracks);
+  const [subtitleTracks, setSubtitleTracks] = useState(player.availableSubtitleTracks);
+  const [audioLanguage, setAudioLanguage] = useState('');
+  const [subtitleLanguage, setSubtitleLanguage] = useState('off');
+  useEffect(() => {
+    const sub = player.addListener('sourceLoad', async ({ availableAudioTracks, availableSubtitleTracks }) => {
+      setAudioTracks(availableAudioTracks); setSubtitleTracks(availableSubtitleTracks);
+      const [preferredAudio, preferredSubtitle] = await Promise.all([AsyncStorage.getItem('cinewave:audio-language').catch(()=>null), AsyncStorage.getItem('cinewave:subtitle-language').catch(()=>null)]);
+      const audio = availableAudioTracks.find(track => track.language === preferredAudio) || availableAudioTracks.find(track => track.isDefault) || null;
+      const captions = preferredSubtitle === 'off' ? null : availableSubtitleTracks.find(track => track.language === preferredSubtitle) || null;
+      if (audio) { player.audioTrack = audio; setAudioLanguage(audio.language || audio.label); }
+      if (preferredSubtitle && captions) { player.subtitleTrack = captions; setSubtitleLanguage(captions.language || captions.label); }
+      else if (preferredSubtitle === 'off') { player.subtitleTrack = null; setSubtitleLanguage('off'); }
+    });
+    const audioChange = player.addListener('audioTrackChange', ({ audioTrack }) => setAudioLanguage(audioTrack?.language || audioTrack?.label || 'Auto'));
+    const subtitleChange = player.addListener('subtitleTrackChange', ({ subtitleTrack }) => setSubtitleLanguage(subtitleTrack?.language || subtitleTrack?.label || 'off'));
+    return () => { sub.remove(); audioChange.remove(); subtitleChange.remove(); };
+  }, [player]);
   useEffect(() => {
     let sought = false;
     const seek = () => { if (!sought && startAt.current > 0) { player.currentTime = startAt.current; sought = true; } };
@@ -24,11 +43,18 @@ function Player({ stream, playback, resume, record }: { stream: Stream; playback
     const sub = player.addListener('sourceLoad', seek); return () => sub.remove();
   }, [player]);
   useEffect(() => {
+    const sub = player.addListener('playToEnd', () => callback.current({ ...playback, seconds: player.duration, event: 'ended' }));
+    return () => sub.remove();
+  }, [player, playback]);
+  useEffect(() => {
     const sub = player.addListener('timeUpdate', ({ currentTime }) => {
       if (Math.abs(currentTime - last.current) >= 5) { last.current = currentTime; callback.current({ ...playback, seconds: currentTime }); }
     }); return () => sub.remove();
   }, [player, playback]);
-  return <><VideoView player={player} style={w.video} nativeControls fullscreenOptions={{ enable: true }} allowsPictureInPicture contentFit="contain" />{status === 'loading' && <ActivityIndicator color={C.accent} style={{ margin: 20 }} />}{status === 'error' && <View accessibilityRole="alert" style={w.inlineError}><Text style={w.errorTitle}>Your device could not play this stream.</Text><Text style={w.body}>{error?.message || 'The media server or video format may be unavailable.'}</Text></View>}</>;
+  return <><VideoView player={player} style={w.video} nativeControls fullscreenOptions={{ enable: true }} allowsPictureInPicture contentFit="contain" />
+    {!!audioTracks.length && <View style={{paddingHorizontal:20,paddingTop:12,gap:7}}><Text style={w.headerLabel}>AUDIO LANGUAGE</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{audioTracks.map((track,i)=>{const label=track.label || track.language || `Track ${i+1}`;const selected=audioLanguage===(track.language || track.label);return <Pressable key={`${track.id||track.language||label}-${i}`} accessibilityRole="button" accessibilityState={{selected}} onPress={async()=>{const position=player.currentTime;player.audioTrack=track;setAudioLanguage(track.language||track.label);await AsyncStorage.setItem('cinewave:audio-language',track.language||'');if(player.currentTime<position-1)player.currentTime=position;}} style={[w.quality,selected&&{backgroundColor:C.accent}]}><Text style={{color:selected?C.bg:C.text,fontSize:11}}>{label}</Text></Pressable>;})}</ScrollView></View>}
+    {!!subtitleTracks.length && <View style={{paddingHorizontal:20,paddingTop:12,gap:7}}><Text style={w.headerLabel}>SUBTITLES</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}><Pressable accessibilityRole="button" accessibilityState={{selected:subtitleLanguage==='off'}} onPress={async()=>{player.subtitleTrack=null;setSubtitleLanguage('off');await AsyncStorage.setItem('cinewave:subtitle-language','off');}} style={[w.quality,subtitleLanguage==='off'&&{backgroundColor:C.accent}]}><Text style={{color:subtitleLanguage==='off'?C.bg:C.text,fontSize:11}}>Off</Text></Pressable>{subtitleTracks.map((track,i)=>{const label=track.label||track.language||`Track ${i+1}`;const selected=subtitleLanguage===(track.language||track.label);return <Pressable key={`${track.id||track.language||label}-${i}`} accessibilityRole="button" accessibilityState={{selected}} onPress={async()=>{player.subtitleTrack=track;setSubtitleLanguage(track.language||track.label);await AsyncStorage.setItem('cinewave:subtitle-language',track.language||'');}} style={[w.quality,selected&&{backgroundColor:C.accent}]}><Text style={{color:selected?C.bg:C.text,fontSize:11}}>{label}</Text></Pressable>;})}</ScrollView></View>}
+    {status === 'loading' && <ActivityIndicator color={C.accent} style={{ margin: 20 }} />}{status === 'error' && <View accessibilityRole="alert" style={w.inlineError}><Text style={w.errorTitle}>Your device could not play this stream.</Text><Text style={w.body}>{error?.message || 'The media server or video format may be unavailable.'}</Text></View>}</>;
 }
 export default function Watch({ api, playback, onClose, progress, onProgress }: Props) {
   const [stream, setStream] = useState<Stream | null>(null); const [error, setError] = useState(''); const [quality, setQuality] = useState('720p'); const [reload, setReload] = useState(0); const [reconnect, setReconnect] = useState(false); const [openingError, setOpeningError] = useState('');
