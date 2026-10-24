@@ -19,7 +19,7 @@ import { backendUrl, type Movie, type Season } from './src/catalog';
 
 SystemUI.setBackgroundColorAsync('#151020').catch(() => {});
 const STORE = 'cinewave:v1';
-type Progress = { seconds: number; season: number; episode: number; movie: Movie; event?: string; lastWatchedAt?: string };
+type Progress = { seconds: number; duration?: number; season: number; episode: number; movie: Movie; event?: string; lastWatchedAt?: string };
 type HistoryEntry = Progress & { lastWatchedAt: string };
 type Library = { saved: Movie[]; progress: Record<string, Progress>; history: HistoryEntry[] };
 type Playback = { movie: Movie; season: number; episode: number };
@@ -122,7 +122,7 @@ function Main() {
   </>}</SafeAreaView>
   {playback && api && <MiniPlayerChrome title={playback.movie.title} mini={miniPlayer} onRestore={() => setMiniPlayer(false)} onClose={closePlayback}>{playback.movie.provider === 'watchmode'
     ? <EmbeddedWatch key={playback.movie.id} api={api} playback={playback} progress={library.progress[playback.movie.id]} onProgress={record} onClose={closePlayback} mini={miniPlayer} onMini={minimizePlayback} onSelectEpisode={setPlayback} />
-    : <Watch key={playback.movie.id} api={api} playback={playback} progress={library.progress[playback.movie.id]} onProgress={record} onClose={closePlayback} mini={miniPlayer} onMini={minimizePlayback} onSelectEpisode={setPlayback} />}</MiniPlayerChrome>}
+    : <Watch key={playback.movie.id} api={api} playback={playback} progress={library.progress[playback.movie.id]} onProgress={record} onClose={closePlayback} mini={miniPlayer} onMini={minimizePlayback} onSelectEpisode={setPlayback} saved={library.saved.some(movie => movie.id === playback.movie.id)} onToggleSaved={toggle} onInfo={setDetail} onSelectTitle={openTitle} />}</MiniPlayerChrome>}
   </View></ArtworkBackend.Provider>;
 }
 const baseStyles = StyleSheet.create({
