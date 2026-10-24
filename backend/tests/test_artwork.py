@@ -6,6 +6,8 @@ from backend.artwork import allowed, artwork, cache
 class ArtworkTests(unittest.TestCase):
     def test_host_validation(self):
         self.assertTrue(allowed('https://image.tmdb.org/t/p/w342/a.jpg'))
+        self.assertTrue(allowed('https://pbcdn.aoneroom.com/image/person.jpeg'))
+        self.assertFalse(allowed('https://pbcdn.aoneroom.com.attacker.test/image/person.jpeg'))
         for url in ['http://image.tmdb.org/a', 'https://image.tmdb.org.attacker.test/a', 'http://localhost/', 'https://image.tmdb.org:123/a', 'https://user:pass@image.tmdb.org/a']:
             self.assertFalse(allowed(url))
     def test_returns_only_image_bytes_and_caches(self):

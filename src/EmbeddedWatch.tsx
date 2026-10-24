@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandMark } from './Brand';
 import { Api } from './api';
 import type { Movie, Season } from './catalog';
 import EmbedSurface from './EmbedSurface';
-import { readPlayerEvent, streamingProvider as provider, vidlink } from './providers/embedded';
+import { readPlayerEvent, streamingProvider as provider } from './providers/embedded';
 
 import { NavigationBar } from 'expo-navigation-bar';
 import { useLandscape } from './useLandscape';
@@ -22,13 +22,13 @@ type Props = {
 
 export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelectEpisode, mini, onMini, saved, onToggleSaved, onInfo, onSelectTitle }: Props) {
   const landscape = useLandscape(!mini);
+  const { height } = useWindowDimensions();
   const [movie, setMovie] = useState(playback.movie);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [season, setSeason] = useState(playback.season);
   const [episode, setEpisode] = useState(playback.episode);
-  const [activeProvider, setActiveProvider] = useState(provider);
-  const [fallbackTried, setFallbackTried] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const activeProvider = provider;
+  const [busy, setBusy] = useState(!playback.movie.tmdbId);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [episodeError, setEpisodeError] = useState('');
@@ -45,12 +45,12 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   useEffect(() => () => { if (audioNoticeTimer.current) clearTimeout(audioNoticeTimer.current); }, []);
 
   useEffect(() => {
-    const c = new AbortController(); setBusy(true); setError(''); setEpisodeError('');
-    api.detail(playback.movie.id, c.signal).then(async detail => {
+    const c = new AbortController(); setBusy(!playback.movie.tmdbId); setError(''); setEpisodeError('');
+    api.playbackMetadata(playback.movie, c.signal).then(async detail => {
       if (c.signal.aborted) return;
       if (!detail.tmdbId) throw new Error('This title has no verified TMDB ID. Choose another title.');
       if (detail.tmdbType && detail.tmdbType !== (detail.series ? 'tv' : 'movie')) throw new Error('This title has inconsistent TMDB metadata.');
-      setMovie(detail);
+      setMovie(detail); setBusy(false);
       if (detail.series) {
         try {
           const list = await api.episodes(detail.id, c.signal);
@@ -73,16 +73,15 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
 
   const selection = useMemo(() => ({ tmdbId: movie.tmdbId || 0, kind: movie.series ? 'tv' as const : 'movie' as const, season, episode, startAt }), [movie.tmdbId, movie.series, season, episode, startAt]);
   const url = useMemo(() => selection.tmdbId ? activeProvider.url(selection) : '', [selection, activeProvider]);
-  useEffect(() => { loadedUrl.current = ''; lastRecorded.current = -1; setLoading(true); setFallbackTried(false); setActiveProvider(provider); }, [playback.movie.id, playback.season, playback.episode, retry]);
+  useEffect(() => { loadedUrl.current = ''; lastRecorded.current = -1; setLoading(true); }, [playback.movie.id, playback.season, playback.episode, retry]);
   useEffect(() => {
     if (!url || busy || error || loadedUrl.current === url) return;
     const timer = setTimeout(() => {
       if (loadedUrl.current === url) return;
-      if (activeProvider.id === 'vidsrc' && !fallbackTried) { setFallbackTried(true); setActiveProvider(vidlink); }
-      else { setError('The player could not load. Check your connection, then retry.'); setLoading(false); }
+      setError('The player could not load. Check your connection, then retry.'); setLoading(false);
     }, 30000);
     return () => clearTimeout(timer);
-  }, [url, busy, retry, error, fallbackTried, activeProvider]);
+  }, [url, busy, retry, error, activeProvider]);
 
   const receive = useCallback((raw: string) => {
     const event = readPlayerEvent(raw, selection);
@@ -109,13 +108,12 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   return <SafeAreaView edges={mini || landscape ? [] : ['top']} style={styles.screen}>
     <StatusBar hidden={landscape}/><NavigationBar hidden={landscape} style="light"/>
     {!mini && !landscape && <PlayerHeader onClose={onClose}/>}
-    <View style={[styles.player, mini && styles.miniPlayer, landscape && styles.fullscreenPlayer]}>
+    <View style={[styles.player, Platform.OS === 'web' && !mini && { maxHeight: height * .5 }, mini && styles.miniPlayer, landscape && styles.fullscreenPlayer]}>
       {landscape && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.fullscreenAudioButton}><Ionicons name="volume-high-outline" size={17} color="#FFF"/><Text style={styles.audioButtonText}>Audio</Text></Pressable>}
       {!busy && !error && !!url && <EmbedSurface key={`${url}:${retry}`} url={url} provider={activeProvider}
         onLoaded={() => { loadedUrl.current = url; setLoading(false); }}
         onFailure={message => {
-          if (!fallbackTried && activeProvider.id === 'vidsrc') { setFallbackTried(true); setActiveProvider(vidlink); loadedUrl.current = ''; setLoading(true); }
-          else { setError(message); setLoading(false); }
+          setError(message); setLoading(false);
         }} onMessage={receive}/>}
       {(busy || loading) && !error && <View pointerEvents="none" style={styles.brandOverlay}><BrandMark size={mini ? 36 : 54}/></View>}
       {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={24} color="#35E8A5"/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}

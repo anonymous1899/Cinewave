@@ -9,7 +9,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VideoView, useVideoPlayer, type AudioTrack, type SubtitleTrack } from 'expo-video';
 import { Api } from './api';
-import type { AudioResource, Movie, Season, Stream } from './catalog';
+import type { Movie, Season, Stream } from './catalog';
 import { colors as theme } from './theme';
 import PlayerDetails, { PlayerHeader } from './PlayerDetails';
 import { useLandscape } from './useLandscape';
@@ -176,8 +176,6 @@ export default function Watch({ api, playback, onClose, progress, onProgress, mi
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [requestedQuality, setRequestedQuality] = useState('');
-  const [resource, setResource] = useState<AudioResource | null>(null);
-  const [languagePicker, setLanguagePicker] = useState(false);
   const [audioLabel, setAudioLabel] = useState('Audio language');
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [episodeError, setEpisodeError] = useState('');
@@ -188,8 +186,7 @@ export default function Watch({ api, playback, onClose, progress, onProgress, mi
   const fallbackPosition = useRef(progress?.season === playback.season && progress.episode === playback.episode ? progress.seconds : 0);
   const audioControl = useRef({ open: () => Alert.alert('Audio language options unavailable'), position: () => fallbackPosition.current });
   const landscape = useLandscape(!mini);
-  const subjectId = resource?.subjectId || movie.id;
-  const resources = movie.languages || [];
+  const subjectId = movie.id;
   const registerAudio = useCallback((open: () => void, label: string, position: () => number) => { if (label) { audioControl.current = { open, position }; setAudioLabel(label); } else audioControl.current = { open: () => Alert.alert('Audio language options unavailable'), position: () => fallbackPosition.current }; }, []);
   const resume = resumeOverride?.season === playback.season && resumeOverride.episode === playback.episode ? resumeOverride.seconds : progress?.season === playback.season && progress.episode === playback.episode ? progress.seconds : 0;
 
@@ -197,12 +194,12 @@ export default function Watch({ api, playback, onClose, progress, onProgress, mi
   useEffect(() => { AsyncStorage.getItem(AUTOPLAY_PREF).then(value => setAutoplay(value !== 'false')).catch(() => {}); }, []);
   useEffect(() => {
     const c = new AbortController(); setStream(null); setError('');
-    api.stream(subjectId, playback.season, playback.episode, requestedQuality, c.signal, resource?.resourceId).then(value => {
+    api.stream(subjectId, playback.season, playback.episode, requestedQuality, c.signal).then(value => {
       if (Platform.OS === 'ios' && /\.mpd(?:\?|$)/i.test(value.url)) throw new Error('This device needs an HLS or MP4 source for this title.');
       if (!c.signal.aborted) setStream(value);
     }).catch(reason => { if (!c.signal.aborted) setError(reason instanceof Error ? reason.message : 'The source is unavailable.'); });
     return () => c.abort();
-  }, [api, subjectId, resource?.resourceId, playback.season, playback.episode, requestedQuality, reload]);
+  }, [api, subjectId, playback.season, playback.episode, requestedQuality, reload]);
   useEffect(() => {
     if (!movie.series) return;
     const c = new AbortController(); setEpisodeError('');
@@ -226,8 +223,7 @@ export default function Watch({ api, playback, onClose, progress, onProgress, mi
     return () => clearTimeout(timer);
   }, [autoplayNext, countdown, onSelectEpisode]);
   function preservePosition(position = audioControl.current.position()) { setResumeOverride({ season: playback.season, episode: playback.episode, seconds: Math.max(0, Number.isFinite(position) ? position : fallbackPosition.current) }); }
-  function selectResource(value: AudioResource | null) { preservePosition(); setResource(value); setLanguagePicker(false); }
-  function openAudio() { if (resources.length) setLanguagePicker(true); else audioControl.current.open(); }
+  function openAudio() { audioControl.current.open(); }
   function changeQuality(quality: string, position: number) { preservePosition(position); setRequestedQuality(quality); }
   function record(value: Progress) { fallbackPosition.current = value.seconds; onProgress(value); }
   return <SafeAreaView edges={mini || landscape ? [] : ['top']} style={styles.screen}>
@@ -236,11 +232,7 @@ export default function Watch({ api, playback, onClose, progress, onProgress, mi
     <View style={landscape ? styles.fullscreenPlayerWrap : mini ? styles.miniStage : styles.playerWrap}>
       {error ? <View style={styles.failure}><Ionicons name="cloud-offline-outline" color={C.accent} size={27}/><Text style={styles.errorTitle}>Playback unavailable</Text><Text style={styles.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setReload(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable></View> : stream ? <NativePlayer key={`${playback.movie.id}:${playback.season}:${playback.episode}:${stream.url}`} stream={stream} playback={{ ...playback, movie }} resume={resume} onProgress={record} landscape={landscape} mini={mini} onMini={onMini} onClose={onClose} onRetry={() => setReload(value => value + 1)} onEnded={ended} autoplay={autoplay} onAutoplayChange={value => { setAutoplay(value); void AsyncStorage.setItem(AUTOPLAY_PREF, String(value)).catch(() => {}); }} selectedQuality={requestedQuality} onQuality={changeQuality} registerAudioControl={registerAudio}/> : <View style={styles.playerLoading}><ActivityIndicator color={C.accent}/></View>}
     </View>
-    {!mini && !landscape && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={playback.season} episode={playback.episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={(season, episode) => onSelectEpisode({ movie, season, episode })} onAudio={openAudio} onMini={onMini} audioLabel={resource?.label || (audioLabel === 'Audio' ? 'Audio language' : audioLabel)}/>}
-    <Sheet visible={languagePicker} title="AUDIO LANGUAGE" onClose={() => setLanguagePicker(false)}>
-      <ChoiceList choices={[{ key: 'default', label: 'Default version' }, ...resources.map((item, index) => ({ key: String(index), label: item.label }))]} selected={resource ? String(resources.findIndex(item => item.subjectId === resource.subjectId && item.resourceId === resource.resourceId)) : 'default'} onPick={key => selectResource(key === 'default' ? null : resources[Number(key)])}/>
-      {!!stream && <Pressable accessibilityRole="button" onPress={() => { setLanguagePicker(false); audioControl.current.open(); }} style={styles.choice}><Text style={styles.choiceText}>Audio tracks in this video</Text><Ionicons name="chevron-forward" color={C.text} size={18}/></Pressable>}
-    </Sheet>
+    {!mini && !landscape && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={playback.season} episode={playback.episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={(season, episode) => onSelectEpisode({ movie, season, episode })} onAudio={openAudio} onMini={onMini} audioLabel={audioLabel === 'Audio' ? 'Audio language' : audioLabel}/>}
     {!!autoplayNext && !mini && <View style={styles.nextOverlay}><View style={styles.nextCard}><Text style={styles.nextEyebrow}>UP NEXT</Text><Text style={styles.nextTitle}>Episode {autoplayNext.episode}</Text><Text style={styles.nextCaption}>Starting in {countdown} seconds</Text><View style={styles.nextActions}><Pressable accessibilityRole="button" onPress={() => setAutoplayNext(null)} style={styles.cancelNext}><Text style={styles.cancelText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" onPress={() => { onSelectEpisode(autoplayNext); setAutoplayNext(null); }} style={styles.playNext}><Ionicons name="play" size={16} color="#11131A"/><Text style={styles.playNextText}>Play now</Text></Pressable></View></View></View>}
   </SafeAreaView>;
 }

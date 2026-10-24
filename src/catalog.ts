@@ -3,7 +3,7 @@ export type Movie = {
   tmdbId?: number; tmdbType?: 'movie' | 'tv'; id: string; title: string; poster: string; score: string; year: string;
   description: string; series: boolean; runtime: string;
   cast?: { name: string; role: string; avatar: string }[];
-  provider?: 'moviebox' | 'archive'; rights?: string; itemUrl?: string; backdrop?: string;
+  provider?: 'watchmode' | 'moviebox' | 'archive'; rights?: string; itemUrl?: string; backdrop?: string;
   languages?: AudioResource[]; related?: Movie[]; genres?: string[]; country?: string;
 };
 export type Shelf = { title: string; items: Movie[] };
@@ -49,7 +49,7 @@ export function movie(value: unknown): Movie | null {
   return { tmdbId: Number.isSafeInteger(Number(v.tmdbId)) && Number(v.tmdbId) > 0 ? Number(v.tmdbId) : undefined, tmdbType: v.tmdbType === 'movie' || v.tmdbType === 'tv' ? v.tmdbType : undefined, id, title: String(v.title || v.name || 'Untitled'), poster: image(v.poster || v.cover),
     score: String(v.score || v.imdbRatingValue || ''), year: String(v.releaseTime || v.releaseDate || '').slice(0, 4),
     description: String(v.description || ''), series: String(v.subjectType) === '2', runtime: String(v.runtime || ''),
-    provider: v.provider === 'archive' ? 'archive' : 'moviebox', rights: String(v.rights || ''), itemUrl: image(v.itemUrl), backdrop: image(v.backdrop),
+    provider: v.provider === 'archive' ? 'archive' : v.provider === 'watchmode' ? 'watchmode' : 'moviebox', rights: String(v.rights || ''), itemUrl: image(v.itemUrl), backdrop: image(v.backdrop),
     languages: audioResources(v.languages),
     related: Array.isArray(v.related) ? items(v.related) : [],
     genres: Array.isArray(v.genres) ? v.genres.filter((genre: unknown) => typeof genre === 'string') : [], country: typeof v.country === 'string' ? v.country : '',

@@ -24,7 +24,7 @@ export default function Discover({ api, open }: { api: Api; open: (movie: Movie)
     setBusy(true); setError(''); setMovies([]);
     const timer = setTimeout(async () => {
       try {
-        const items = searching ? await api.search(query.trim(), controller.signal, category === 'archive' ? 'archive' : 'moviebox') : (await api.home(category, controller.signal)).flatMap(s => s.items);
+        const items = searching ? await api.search(query.trim(), controller.signal, category === 'archive' ? 'archive' : 'watchmode') : (await api.home(category, controller.signal)).flatMap(s => s.items);
         if (!controller.signal.aborted) setMovies([...new Map(items.map(m => [m.id, m])).values()]);
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Could not load titles.'); }
       finally { if (!controller.signal.aborted) setBusy(false); }

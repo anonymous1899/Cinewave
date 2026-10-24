@@ -1,31 +1,35 @@
 # Cinewave
 
-Expo SDK 57 mobile app with a MovieBox backend and public Internet Archive support. Saved titles, history and preferences remain on the device. Previous catalogue entries are preserved; find them again in Search because provider IDs differ.
+Expo SDK 57 mobile app. **Watchmode supplies catalogue metadata; VidSrc plays movies and TV.** Internet Archive keeps its existing native player. No new streaming provider is introduced.
 
 ## Setup
 
 1. Run `npm ci`.
-2. Optionally copy `backend/.env.example` to `backend/.env`. Empty `MOVIEBOX_TOKEN` uses the existing adapter's normal guest initialization. An authorized account session can be configured with `MOVIEBOX_TOKEN` and optional `MOVIEBOX_USER_ID`. Never commit tokens or expose them in `EXPO_PUBLIC_` variables.
-3. Run `npm run backend`. The launcher downloads the pinned MovieBox adapter and starts `backend.moviebox_server:app` on port 8000.
-4. Set `EXPO_PUBLIC_API_URL` in the root `.env` to your actual reachable backend address, then run `npm start`. The phone must reach the backend separately from Metro. No address is guessed or hardcoded.
-
-Expired configured credentials produce a connection error with Retry. The bundled stale guest session returned 401, but normal guest initialization refreshed it and catalogue requests succeeded. In the live check, The Terminal List exposed original, Hindi, Kannada, Malayalam, Tamil, Telugu, Spanish and Portuguese versions. Ordinary play-info requests for both original and Hindi S1E1 returned the known discontinued-version notice rather than the episode. Dubbing metadata is confirmed; usable playback is still blocked upstream. No restricted-stream recovery was attempted.
+2. Configure the existing `WATCHMODE_API_KEY` in `backend/.env` using `backend/.env.example`. It stays on the server and must never be committed or put in an `EXPO_PUBLIC_` variable. No separate TMDB credential is needed: Watchmode returns verified TMDB IDs.
+3. Run `npm run backend` to start `backend.watchmode_server:app` on port 8000.
+4. Set `EXPO_PUBLIC_API_URL` to the actual reachable backend address, then run `npm start`. A phone must reach the backend separately from Metro.
 
 ## Playback
 
-The native player is the default. The Audio Language selector uses real dubbed subject IDs and resource IDs from detail responses, forwards the selected identifiers, and retains playback position. In-file switching uses tracks exposed by the player. No languages are invented.
+Movie and TV taps open the existing VidSrc WebView using verified TMDB IDs. The app no longer sends these titles to MovieBox or a native `/stream` endpoint. Invalid or missing IDs produce a recoverable error; catalogue IDs are never guessed to be TMDB IDs. Existing verified IDs start the embed without waiting for episode listings. Automatic fallback to another provider is disabled.
 
-Only ordinary play-info URLs are used. Protected URL metadata is never decoded or reconstructed. The legacy stream-recovery, download, proxy and external-player routes are not exposed. The known discontinued-version clip is rejected.
+The existing shared player layout, lists, sharing, season/episode selection, recommendations and cast sections remain. VidSrc owns its embedded transport, language and subtitle controls; the app cannot claim to switch audio tracks through an undocumented interface. Autoplay is requested, but the provider may require its own Play tap. No protected streams are extracted and no access restrictions are bypassed.
 
-Modular embedded-provider components remain available for future integrations, but the app does not route to them by default. Internet Archive, public cast portraits and bounded artwork recovery are preserved. Playback needs verification with a current provider session and a physical device.
+## Fixes and verification
 
-## Checks
+The unintended playback switch occurred in commit `b80f912`, which replaced all movie/TV entry points with the native MovieBox player. The correction restores Watchmode metadata and VidSrc playback as separate responsibilities.
+
+Catalogue loading has a visible 20-second deadline and Retry state. Metadata network requests are bounded and no longer hold a global lock during network I/O. Recommendations use Watchmode's similar-title metadata. Poster and cast recovery supports the verified public CDN used by saved catalogue entries, with an exact image-host allowlist, byte limit and no redirects.
+
+Live checks confirmed Watchmode authentication, verified TMDB IDs, 32 homepage entries, eight recommendations and a cast-photo JPEG. Embedded playback and native-device behavior must be assessed separately; metadata success does not prove video playback.
+
+Saved entries, preferences and playback history remain on the device. Entries from the temporary catalogue are retained; search for their current version if they lack a verified playback ID.
 
 ```sh
 npm run typecheck
 npm run lint
 npm test
-.backend/.venv/Scripts/python -m unittest discover -s backend/tests
+python -m unittest discover -s backend/tests
 ```
 
-Expo Go owns its pre-app splash. Verify the custom native splash in a development build. EAS profiles remain in `eas.json`; this backend change does not require a native build.
+EAS profiles and native splash configuration are unchanged. No native build is required for this routing correction.

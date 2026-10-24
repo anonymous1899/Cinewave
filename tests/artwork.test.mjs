@@ -24,3 +24,10 @@ test('spotlight keeps large artwork through backend recovery', () => {
  assert.match(decodeURIComponent(candidates.at(-1)), /w1280/);
  assert.ok(candidates.every(url => !url.includes('w342')));
 });
+
+test('saved catalogue poster and cast CDN use the bounded image fallback', () => {
+ const uri = 'https://pbcdn.aoneroom.com/image/person.jpeg';
+ assert.equal(artworkCandidates(uri, 'http://localhost:8000').at(-1), `http://localhost:8000/artwork?url=${encodeURIComponent(uri)}`);
+ const untrusted = 'https://pbcdn.aoneroom.com.attacker.test/person.jpeg';
+ assert.deepEqual(artworkCandidates(untrusted, 'http://localhost:8000'), [untrusted]);
+});

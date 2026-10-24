@@ -2,7 +2,7 @@ import { backendUrl, items, movie, shelves, validateStream, type Movie, type Sea
 
 export class Api {
   base: string;
-  readonly provider = 'moviebox';
+  readonly provider = 'watchmode';
   private ready: Promise<unknown> | null = null;
   constructor(base: string) { this.base = backendUrl(base); }
   async request(path: string, signal?: AbortSignal, method = 'GET', body?: unknown): Promise<any> {
@@ -10,7 +10,7 @@ export class Api {
     const cancel = () => controller.abort();
     if (signal?.aborted) controller.abort();
     signal?.addEventListener('abort', cancel);
-    const timer = setTimeout(cancel, path.startsWith('/stream/') ? 180000 : 45000);
+    const timer = setTimeout(cancel, path.startsWith('/archive/stream/') ? 45000 : 15000);
     try {
       const response = await fetch(`${this.base}${path}`, { method, credentials: 'include', signal: controller.signal,
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -42,11 +42,11 @@ export class Api {
     if (!this.ready) this.ready = this.request('/user-info').catch(e => { this.ready = null; throw e; });
     return this.ready;
   }
-  async home(category: string, signal?: AbortSignal, page = 1) { await this.session(); return shelves((await this.request(`/${category}?page=${page}`, signal)).data); }
+  async home(category: string, signal?: AbortSignal, page = 1) { await this.session(); return shelves((await this.request(category === 'archive' ? '/archive' : `/discover/${category}?page=${page}`, signal)).data); }
   async portrait(name: string, signal?: AbortSignal): Promise<{ avatar: string; source: string }> { return (await this.request(`/portrait?name=${encodeURIComponent(name)}`, signal)).data; }
   async credits(id: string, signal?: AbortSignal): Promise<NonNullable<Movie['cast']>> { return (await this.request(`/credits/${encodeURIComponent(id)}`, signal)).data?.cast || []; }
   async recommendations(id: string, signal?: AbortSignal) { await this.session(); return items((await this.request(`/recommendations/${encodeURIComponent(id)}`, signal)).data); }
-  async search(q: string, signal?: AbortSignal, source: 'moviebox' | 'archive' = 'moviebox') { await this.session(); return items((await this.request(`${source === 'archive' ? '/archive' : ''}/search?q=${encodeURIComponent(q)}`, signal)).data); }
+  async search(q: string, signal?: AbortSignal, source: 'watchmode' | 'archive' = 'watchmode') { await this.session(); return items((await this.request(`${source === 'archive' ? '/archive' : ''}/search?q=${encodeURIComponent(q)}`, signal)).data); }
   async detail(id: string, signal?: AbortSignal): Promise<Movie> {
     await this.session(); const data = movie((await this.request(`${id.startsWith('ia:') ? '/archive/detail/' + encodeURIComponent(id.slice(3)) : '/detail/' + encodeURIComponent(id)}`, signal)).data);
     if (!data) throw new Error('This title is unavailable.'); return data;
@@ -55,9 +55,21 @@ export class Api {
     await this.session(); const data = (await this.request(`/episodes/${encodeURIComponent(id)}`, signal)).data;
     return Array.isArray(data?.seasons) ? data.seasons : [];
   }
-  async stream(id: string, season: number, episode: number, quality: string, signal?: AbortSignal, resourceId?: string): Promise<Stream> {
-    await this.session(); const resource = resourceId ? `&resource_id=${encodeURIComponent(resourceId)}` : '';
-    const data = await this.request(`${id.startsWith('ia:') ? '/archive/stream/' + encodeURIComponent(id.slice(3)) : '/stream/' + encodeURIComponent(id)}?season=${season}&episode=${episode}&quality=${encodeURIComponent(quality)}${resource}`, signal);
-    return validateStream(data);
+  async playbackMetadata(initial: Movie, signal?: AbortSignal): Promise<Movie> {
+    if (initial.provider === 'archive') throw new Error('Archive titles use the native player.');
+    if (initial.tmdbId && Number.isSafeInteger(initial.tmdbId) && initial.tmdbId > 0) {
+      if (initial.tmdbType && initial.tmdbType !== (initial.series ? 'tv' : 'movie')) throw new Error('This title has inconsistent TMDB metadata.');
+      return initial;
+    }
+    if (initial.provider && initial.provider !== 'watchmode') throw new Error('This saved entry belongs to the previous catalogue. Find its current title in Search.');
+    const detail = await this.detail(initial.id, signal);
+    if (!detail.tmdbId || (detail.tmdbType && detail.tmdbType !== (detail.series ? 'tv' : 'movie'))) throw new Error('The catalogue has no verified TMDB playback ID for this title.');
+    return detail;
+  }
+
+  async stream(id: string, season: number, episode: number, quality: string, signal?: AbortSignal): Promise<Stream> {
+    if (!id.startsWith('ia:')) throw new Error('Movies and TV use the VidSrc embedded player.');
+    await this.session();
+    return validateStream(await this.request(`/archive/stream/${encodeURIComponent(id.slice(3))}?season=${season}&episode=${episode}&quality=${encodeURIComponent(quality)}`, signal));
   }
 }

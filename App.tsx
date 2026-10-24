@@ -13,6 +13,7 @@ import { Api } from './src/api';
 import { BrandMark, BrandLoading } from './src/Brand';
 import Home from './src/Home';
 import Watch from './src/Watch';
+import EmbeddedWatch from './src/EmbeddedWatch';
 import { colors as C } from './src/theme';
 import { type Movie, type Season } from './src/catalog';
 import { backendConfiguration } from './src/backendConfig';
@@ -111,7 +112,7 @@ function Main() {
     return () => controller.abort();
   }, [api, loaded, configurationError, connectionRetry]);
   function retryConnection() { setConnectionStatus('checking'); setConnectionRetry(value => value + 1); }
-  function openTitle(m: Movie) { if (m.provider && !['moviebox', 'archive'].includes(m.provider)) { Alert.alert('Saved title preserved', 'This entry belongs to the previous catalogue. Find the title in Search to play its current version.'); return; } setDetail(null); setMiniPlayer(false); setPlayback({ movie: m, season: library.progress[m.id]?.season || 1, episode: library.progress[m.id]?.episode || 1 }); }
+  function openTitle(m: Movie) { setDetail(null); setMiniPlayer(false); setPlayback({ movie: m, season: library.progress[m.id]?.season || 1, episode: library.progress[m.id]?.episode || 1 }); }
   function toggle(m: Movie) { setLibrary(v => ({ ...v, saved: v.saved.some(x => x.id === m.id) ? v.saved.filter(x => x.id !== m.id) : [...v.saved, m] })); }
   function closePlayback() { setPlayback(null); setMiniPlayer(false); if (Platform.OS !== 'web') ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); }
   async function minimizePlayback() { if (Platform.OS !== 'web' && width > height) await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); setMiniPlayer(true); setDetail(null); }
@@ -137,7 +138,7 @@ function Main() {
     <View style={s.nav}>{([['home', 'Home', 'home-outline'], ['search', 'Discover', 'search-outline'], ['saved', 'My List', 'bookmark-outline'], ['profile', 'Your space', 'person-outline']] as const).map(([id, label, icon]) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === id }} key={id} onPress={() => setTab(id)} style={s.navItem}><Icon name={icon} color={tab === id ? C.accent : C.muted} size={23} /><Text style={[s.navLabel, tab === id && { color: C.accent }]}>{label}</Text>{tab === id && <View style={s.navDot} />}</Pressable>)}</View>
     <Modal visible={!!detail} animationType="slide" onRequestClose={() => setDetail(null)} presentationStyle="fullScreen" supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}>{detail && api ? <Details key={detail.id} api={api} initial={detail} onSelect={openTitle} onClose={() => setDetail(null)} saved={library.saved.some(m => m.id === detail.id)} toggle={toggle} play={p => { setDetail(null); setMiniPlayer(false); setPlayback(p); }} progress={library.progress[detail.id]} /> : null}</Modal>
   </>}</SafeAreaView>
-  {playback && api && <MiniPlayerChrome title={playback.movie.title} mini={miniPlayer} onRestore={() => setMiniPlayer(false)} onClose={closePlayback}><Watch key={playback.movie.id} api={api} playback={playback} progress={library.progress[playback.movie.id]} onProgress={record} onClose={closePlayback} mini={miniPlayer} onMini={minimizePlayback} onSelectEpisode={setPlayback} saved={library.saved.some(movie => movie.id === playback.movie.id)} onToggleSaved={toggle} onInfo={setDetail} onSelectTitle={openTitle} /></MiniPlayerChrome>}
+  {playback && api && <MiniPlayerChrome title={playback.movie.title} mini={miniPlayer} onRestore={() => setMiniPlayer(false)} onClose={closePlayback}>{playback.movie.provider === 'archive' ? <Watch key={playback.movie.id} api={api} playback={playback} progress={library.progress[playback.movie.id]} onProgress={record} onClose={closePlayback} mini={miniPlayer} onMini={minimizePlayback} onSelectEpisode={setPlayback} saved={library.saved.some(movie => movie.id === playback.movie.id)} onToggleSaved={toggle} onInfo={setDetail} onSelectTitle={openTitle} /> : <EmbeddedWatch key={playback.movie.id} api={api} playback={playback} progress={library.progress[playback.movie.id]} onProgress={record} onClose={closePlayback} mini={miniPlayer} onMini={minimizePlayback} onSelectEpisode={setPlayback} saved={library.saved.some(movie => movie.id === playback.movie.id)} onToggleSaved={toggle} onInfo={setDetail} onSelectTitle={openTitle} />}</MiniPlayerChrome>}
   </View></ArtworkBackend.Provider>;
 }
 const baseStyles = StyleSheet.create({

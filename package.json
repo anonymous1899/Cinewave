@@ -34,8 +34,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "backend": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-backend.ps1",
-    "backend:moviebox": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-backend.ps1",
+    "backend": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-watchmode.ps1",
     "lint": "expo lint"
   },
   "private": true

@@ -7,7 +7,7 @@ import requests
 from fastapi import APIRouter, HTTPException, Query, Response
 
 router = APIRouter()
-HOSTS = {'image.tmdb.org', 'upload.wikimedia.org', 'thumb.wikimedia.org'}
+HOSTS = {'image.tmdb.org', 'upload.wikimedia.org', 'thumb.wikimedia.org', 'pbcdn.aoneroom.com'}
 LIMIT = 4 * 1024 * 1024
 cache = OrderedDict()
 lock = Lock()
