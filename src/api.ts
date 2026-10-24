@@ -32,6 +32,12 @@ export class Api {
     this.ready = null;
     await this.session();
   }
+  async checkConnection(signal?: AbortSignal) {
+    const health = await this.request('/health', signal);
+    if (health.status !== 'ok') throw new Error('Cinewave is temporarily unavailable. Please try again.');
+    if (health.configured === false) throw new Error('Cinewave’s service is not configured yet. Please try again later.');
+    await this.session();
+  }
   private session() {
     if (!this.ready) this.ready = this.request('/user-info').then(data => { this.provider = data.provider === 'watchmode' ? 'watchmode' : 'moviebox'; return data; }).catch(e => { this.ready = null; throw e; });
     return this.ready;

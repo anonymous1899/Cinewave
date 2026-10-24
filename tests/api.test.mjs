@@ -10,6 +10,13 @@ test('surfaces errors returned inside successful HTTP responses', async () => {
   const previous = globalThis.fetch; globalThis.fetch = async () => new Response(JSON.stringify({ code: 500, message: 'Upstream unavailable' }));
   try { await assert.rejects(new Api('http://localhost:8000').request('/home'), /Upstream unavailable/); } finally { globalThis.fetch = previous; }
 });
+
+test('automatic startup checks backend health without logging out the existing session', async () => {
+  const previous = globalThis.fetch; const paths = [];
+  globalThis.fetch = async (url, options) => { const path = new URL(url).pathname; paths.push(path); assert.equal(options.credentials, 'include'); return new Response(JSON.stringify(path === '/health' ? { status: 'ok', configured: true } : { provider: 'watchmode', logged_in: true })); };
+  try { const api = new Api('https://api.example.test'); await api.checkConnection(); assert.deepEqual(paths, ['/health', '/user-info']); assert.equal(api.provider, 'watchmode'); }
+  finally { globalThis.fetch = previous; }
+});
 test('rejects missing or non-http playback URLs', async () => {
   const previous = globalThis.fetch; globalThis.fetch = async url => new Response(JSON.stringify(url.endsWith('/user-info') ? {} : { url: 'javascript:bad' }));
   try { await assert.rejects(new Api('http://localhost:8000').stream('1', 1, 1, '720p'), /playable stream/); } finally { globalThis.fetch = previous; }
