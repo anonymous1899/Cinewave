@@ -39,7 +39,10 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   const resume = useRef(progress);
   const initialResume = progress?.season === playback.season && progress.episode === playback.episode ? progress.seconds : 0;
   const [startAt, setStartAt] = useState(initialResume);
+  const [audioNotice, setAudioNotice] = useState(false);
+  const audioNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { latest.current = onProgress; }, [onProgress]);
+  useEffect(() => () => { if (audioNoticeTimer.current) clearTimeout(audioNoticeTimer.current); }, []);
 
   useEffect(() => {
     const c = new AbortController(); setBusy(true); setError(''); setEpisodeError('');
@@ -97,14 +100,21 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
     onSelectEpisode({ movie, season: s, episode: e });
   }
   function retryPlayer() { setError(''); setLoading(true); setRetry(n => n + 1); }
+  function showAudioNotice() {
+    setAudioNotice(true);
+    if (audioNoticeTimer.current) clearTimeout(audioNoticeTimer.current);
+    audioNoticeTimer.current = setTimeout(() => setAudioNotice(false), 2200);
+  }
 
   return <SafeAreaView edges={mini || landscape ? [] : undefined} style={[styles.screen, mini && styles.miniScreen]}><StatusBar hidden={landscape}/><NavigationBar hidden={landscape} style="light"/>
     {!mini && !landscape && <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={onClose} style={styles.iconButton}><Ionicons name="arrow-back" size={22} color={C.text}/></Pressable>
       <Text numberOfLines={1} style={styles.headerTitle}>{movie.title}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.audioButton}><Ionicons name="volume-high-outline" size={17} color={C.text}/><Text style={styles.audioButtonText}>Audio</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Minimize player" onPress={onMini} style={styles.iconButton}><Ionicons name="chevron-down" size={22} color={C.text}/></Pressable>
     </View>}
     <View style={[styles.player, mini && styles.miniPlayer, landscape && styles.fullscreenPlayer]}>
+      {landscape && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.fullscreenAudioButton}><Ionicons name="volume-high-outline" size={17} color={C.text}/><Text style={styles.audioButtonText}>Audio</Text></Pressable>}
       {!busy && !error && !!url && <EmbedSurface key={`${url}:${retry}`} url={url} provider={activeProvider}
         onLoaded={() => { loadedUrl.current = url; setLoading(false); }}
         onFailure={message => {
@@ -113,6 +123,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
         }} onMessage={receive} />}
       {(busy || loading) && !error && <View pointerEvents="none" style={styles.brandOverlay}><BrandMark size={mini ? 40 : 72}/></View>}
       {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={28} color={C.accent}/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
+      {audioNotice && !mini && <View pointerEvents="none" style={styles.audioNotice}><Text style={styles.audioNoticeText}>Audio language options unavailable</Text></View>}
     </View>
     {!mini && !landscape && movie.series && <ScrollView style={styles.details} contentContainerStyle={styles.detailsContent}>
       <Text style={styles.kicker}>SEASON {season} · EPISODE {episode}</Text>
@@ -131,6 +142,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg }, miniScreen: { backgroundColor: '#000' },
   header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }, iconButton: { minWidth: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, headerTitle: { flex: 1, color: C.text, fontWeight: '700', fontSize: 15 },
+  audioButton: { minHeight: 36, paddingHorizontal: 9, borderRadius: 10, backgroundColor: '#FFFFFF12', flexDirection: 'row', alignItems: 'center', gap: 5 }, fullscreenAudioButton: { position: 'absolute', zIndex: 3, top: 12, left: 12, minHeight: 34, paddingHorizontal: 9, borderRadius: 10, backgroundColor: '#100D16CC', flexDirection: 'row', alignItems: 'center', gap: 5 }, audioButtonText: { color: C.text, fontSize: 10, fontWeight: '600' }, audioNotice: { position: 'absolute', zIndex: 4, bottom: 16, left: 12, right: 12, alignItems: 'center' }, audioNoticeText: { color: C.text, backgroundColor: '#211A2BEE', overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, fontSize: 12, textAlign: 'center' },
   player: { flex: 1, width: '100%', minHeight: 240, backgroundColor: '#000', borderBottomWidth: 2, borderBottomColor: C.line }, miniPlayer: { flex: 1, width: '100%', aspectRatio: undefined, minHeight: undefined, maxHeight: undefined, borderBottomWidth: 0 }, fullscreenPlayer: { flex: 1, position: 'relative', width: '100%', height: undefined, aspectRatio: undefined, minHeight: undefined, maxHeight: undefined, borderBottomWidth: 0 },
   brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg, gap: 12 }, body: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: 'center' }, retryButton: { backgroundColor: C.accent, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 24 }, retryText: { color: C.bg, fontWeight: '700' },
   details: { flexGrow: 0, maxHeight: 230 }, detailsContent: { padding: 16, gap: 10, paddingBottom: 24 }, kicker: { color: C.accent, fontSize: 10, letterSpacing: 1.6, fontWeight: '700' }, choices: { gap: 8, paddingVertical: 4 }, chip: { paddingHorizontal: 15, paddingVertical: 12, borderWidth: 1, borderColor: C.line, borderRadius: 22, maxWidth: 250 }, selected: { backgroundColor: C.accent, borderColor: C.accent }, fallbackFields: { flexDirection: 'row', gap: 8, alignItems: 'center' }, input: { minWidth: 72, flex: 1, color: C.text, borderColor: C.line, borderWidth: 1, padding: 12, borderRadius: 10 },
