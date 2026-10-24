@@ -5,7 +5,7 @@ export type EmbedSurfaceProps = { url: string; provider: EmbeddedProvider; onLoa
 export default function EmbedSurface({ url, provider, onLoaded, onFailure, onMessage }: EmbedSurfaceProps) {
   const source = useMemo(() => ({ html: embedDocument(url, provider) }), [url, provider]);
   return <WebView source={source} style={{ flex: 1, backgroundColor: '#000' }}
-    javaScriptEnabled domStorageEnabled allowsFullscreenVideo={false} allowsInlineMediaPlayback
+    javaScriptEnabled domStorageEnabled allowsFullscreenVideo allowsInlineMediaPlayback
     mediaPlaybackRequiresUserAction={false} mixedContentMode="never" allowFileAccess={false}
     javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows
     onOpenWindow={() => { /* Keep external popup windows outside the player. */ }}

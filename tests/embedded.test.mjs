@@ -54,7 +54,8 @@ test('VidSrc events save progress only for the selected title',()=>{
 test('native embed accepts provider playback without an iframe sandbox',()=>{
  const html=embedDocument(vidsrc.url(movie),vidsrc);
  assert.doesNotMatch(html, /\bsandbox\s*=/);
- assert.doesNotMatch(html, /allowfullscreen|allow=[^>]*fullscreen/);
+ assert.match(html, /allowfullscreen/);
+ assert.match(html, /allow=[^>]*fullscreen/);
  assert.match(html, /encrypted-media/);
  assert.throws(()=>embedDocument('https://advert.example/',vidsrc),/origin/);
 });
