@@ -17,3 +17,10 @@ test('spotlight mixes shelves, skips missing art and changes with refresh', () =
  assert.deepEqual(spotlight(shelves,3,3).map(m=>m.id),['d','a','b']);
  assert.deepEqual(spotlight([],10),[]);
 });
+
+test('spotlight keeps large artwork through backend recovery', () => {
+ const candidates = artworkCandidates('https://image.tmdb.org/t/p/w780/banner.jpg', 'http://localhost:8000', 'backdrop');
+ assert.match(candidates[0], /w1280/);
+ assert.match(decodeURIComponent(candidates.at(-1)), /w1280/);
+ assert.ok(candidates.every(url => !url.includes('w342')));
+});
