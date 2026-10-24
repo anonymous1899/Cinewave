@@ -6,7 +6,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Linking, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import * as SplashScreen from 'expo-splash-screen';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,7 +18,6 @@ import { colors as C } from './src/theme';
 import { backendUrl, type Movie, type Season } from './src/catalog';
 
 SystemUI.setBackgroundColorAsync('#151020').catch(() => {});
-SplashScreen.setOptions({ duration: 280, fade: true });
 const STORE = 'cinewave:v1';
 type Progress = { seconds: number; season: number; episode: number; movie: Movie; event?: string; lastWatchedAt?: string };
 type HistoryEntry = Progress & { lastWatchedAt: string };
