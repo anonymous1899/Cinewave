@@ -6,6 +6,6 @@ export default function EmbedSurface({ url, provider, onLoaded, onFailure, onMes
     const receive = (event: MessageEvent) => { if (event.origin === provider.origin && event.source === frame.current?.contentWindow) onMessage(JSON.stringify(event.data)); };
     window.addEventListener('message', receive); return () => window.removeEventListener('message', receive);
   }, [provider, onMessage]);
-  return <iframe ref={frame} title="Movie player" src={url} allow="autoplay; picture-in-picture; encrypted-media"
+  return <iframe ref={frame} title="Movie player" src={url} allowFullScreen allow="autoplay; picture-in-picture; encrypted-media; fullscreen"
     onLoad={onLoaded} onError={() => onFailure('Could not load the embedded player.')} style={{ width: '100%', height: '100%', border: 0, background: '#000' }} />;
 }

@@ -19,11 +19,11 @@ if (!(Test-Path -LiteralPath $venvPython)) {
   & $Python -m venv (Join-Path $backendDir '.venv')
   Check-Exit 'Python environment creation (requires Python 3.10+)'
 }
-& $venvPython -m pip install -r (Join-Path $backendDir 'requirements.txt')
+& $venvPython -m pip install -r (Join-Path $backendDir 'requirements.txt') -r (Join-Path $projectDir 'backend/requirements.txt')
 Check-Exit 'Backend dependencies'
 Write-Host "Backend ready. Phone address: http://YOUR-COMPUTER-LAN-IP:$Port"
 if (!$SetupOnly) {
-  if (!$env:CORS_ORIGINS) { $env:CORS_ORIGINS = 'http://localhost:8081,http://127.0.0.1:8081' }
-  Push-Location $backendDir
-  try { & $venvPython -m uvicorn moviebox_api_server:app --host 0.0.0.0 --port $Port; Check-Exit 'Backend' } finally { Pop-Location }
+  if (!$env:CORS_ORIGINS) { $env:CORS_ORIGINS = 'http://localhost:8081,http://127.0.0.1:8081,http://localhost:8082,http://127.0.0.1:8082,http://localhost:8083,http://127.0.0.1:8083' }
+  Push-Location $projectDir
+  try { & $venvPython -m uvicorn backend.moviebox_server:app --host 0.0.0.0 --port $Port; Check-Exit 'Backend' } finally { Pop-Location }
 }

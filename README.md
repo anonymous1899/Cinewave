@@ -1,89 +1,31 @@
 # Cinewave
 
-Cross-platform React Native app built with Expo SDK 57. Cinewave uses a local FastAPI backend for catalogue metadata and a modular third-party embedded player for movies and series. Internet Archive titles use the native video player when a public compatible file is available.
-
-## Current features
-
-- Midnight-plum, coral and lavender theme, custom logo, dark native splash and animated in-app loading screen.
-- Featured carousel mixing films, series and genres, with manual navigation and refreshed selections.
-- Discover collections, genre browsing and suggested searches, without provider tabs.
-- Movie taps open playback directly; synopsis, cast portraits and recommendations appear below the player.
-- Native rotation control, season/episode selection, retry handling and saved playback progress.
-- Device-local watchlist and Your space shortcuts, library counts and connection checks.
-- Artwork recovery using smaller images and a restricted backend fallback for the existing TMDB/Wikimedia image hosts.
-
-## Playback limitations
-
-The default adapter is VidSrc, defined in `src/providers/embedded.ts`; VidLink remains available as an alternative implementation. Catalogue IDs and TMDB playback IDs are kept separate. Watchmode supplies metadata, not video streams.
-
-The integration loads public embeds only. It does not extract protected video streams or bypass access restrictions. The provider rejects iframe sandboxes, so embeds are unsandboxed. Native WebView navigation filters and popup interception remain enabled; web previews rely on browser popup protections.
-
-Autoplay is requested, but the provider may still require its own Play tap. Audio-track switching and subtitle Off commands are not exposed by the current embed API. These controls remain unresolved at app level and depend on the embedded player's menu. The former help button has been removed. The mobile fullscreen control requests landscape orientation; exiting returns to portrait. The embedded player retains its own controls. Physical-device playback, rotation and provider menus still need verification. A successful APK build does not guarantee third-party content availability.
-
-Cast portraits use matching public Wikipedia biographies; tapping a portrait opens its credits. Missing photos retain initials. Downloading embedded streams is not implemented.
+Expo SDK 57 mobile app with a MovieBox backend and public Internet Archive support. Saved titles, history and preferences remain on the device. Previous catalogue entries are preserved; find them again in Search because provider IDs differ.
 
 ## Setup
 
-Requirements: Node.js 22.13+, Python 3.10+, and Expo Go supporting SDK 57.
+1. Run `npm ci`.
+2. Optionally copy `backend/.env.example` to `backend/.env`. Empty `MOVIEBOX_TOKEN` uses the existing adapter's normal guest initialization. An authorized account session can be configured with `MOVIEBOX_TOKEN` and optional `MOVIEBOX_USER_ID`. Never commit tokens or expose them in `EXPO_PUBLIC_` variables.
+3. Run `npm run backend`. The launcher downloads the pinned MovieBox adapter and starts `backend.moviebox_server:app` on port 8000.
+4. Set `EXPO_PUBLIC_API_URL` in the root `.env` to your actual reachable backend address, then run `npm start`. The phone must reach the backend separately from Metro. No address is guessed or hardcoded.
 
-1. Copy `backend/.env.example` to `backend/.env` and set `WATCHMODE_API_KEY` locally.
-2. Run `npm ci`.
-3. On Windows, run `npm run backend` and leave it running.
-4. In another terminal, run `npm start` and scan the QR code.
-5. Enter `http://YOUR-COMPUTER-LAN-IP:8000` in the app. The phone and computer must be on the same reachable network.
+Expired configured credentials produce a connection error with Retry. The bundled stale guest session returned 401, but normal guest initialization refreshed it and catalogue requests succeeded. In the live check, The Terminal List exposed original, Hindi, Kannada, Malayalam, Tamil, Telugu, Spanish and Portuguese versions. Ordinary play-info requests for both original and Hindi S1E1 returned the known discontinued-version notice rather than the episode. Dubbing metadata is confirmed; usable playback is still blocked upstream. No restricted-stream recovery was attempted.
 
-The API key belongs only on the backend. Never place it in an `EXPO_PUBLIC_` variable or commit `.env` files. Caches, installed dependencies and generated native/build files are excluded from Git.
+## Playback
 
-For macOS/Linux:
+The native player is the default. The Audio Language selector uses real dubbed subject IDs and resource IDs from detail responses, forwards the selected identifiers, and retains playback position. In-file switching uses tracks exposed by the player. No languages are invented.
 
-```sh
-python3 -m venv backend/.venv
-source backend/.venv/bin/activate
-pip install -r backend/requirements.txt
-python -m uvicorn backend.watchmode_server:app --host 0.0.0.0 --port 8000
-```
+Only ordinary play-info URLs are used. Protected URL metadata is never decoded or reconstructed. The legacy stream-recovery, download, proxy and external-player routes are not exposed. The known discontinued-version clip is rejected.
 
-Browser preview: `npm run web`, using `http://localhost:8000` as the backend. Android emulator: `http://10.0.2.2:8000`. An Expo tunnel does not tunnel the backend. An optional `EXPO_PUBLIC_API_URL` points development builds at the current backend; saved private-network addresses migrate to it during development.
+Modular embedded-provider components remain available for future integrations, but the app does not route to them by default. Internet Archive, public cast portraits and bounded artwork recovery are preserved. Playback needs verification with a current provider session and a physical device.
 
-## Build
-
-EAS profiles are in `eas.json`:
-
-```sh
-npx eas-cli@latest build --platform android --profile preview
-npx eas-cli@latest build --platform ios --profile production
-```
-
-These commands require an Expo account and appropriate signing configuration. A local ARM64 Android test APK has also been built and signature-checked; generated APKs are distributed separately from source. The local APK uses test signing, not an app-store release identity. Use an HTTPS backend with appropriate access controls for deployment.
-
-Expo Go controls its own pre-app startup screen. Inspect a compiled APK for the custom native splash. Native-module changes require a new APK build. Generated Android and iOS files are managed by Expo prebuild. The Windows CMake configuration plugin supports a short `CINEWAVE_CXX_DIR` for deeply nested checkouts.
-
-## Verification
+## Checks
 
 ```sh
 npm run typecheck
 npm run lint
 npm test
-python -m unittest discover -s backend/tests
+.backend/.venv/Scripts/python -m unittest discover -s backend/tests
 ```
 
-Latest checks: 20 JavaScript tests and 18 Python tests passed; TypeScript passed and lint reported no errors. Real poster and cast-image fallback requests returned image bytes successfully. The Android ARM64 APK built successfully and its package was checked for expected features and exclusion of the configured API key. Phone and browser visual verification remain separate from those checks.
-
-`python scripts/package-source.py` creates a source ZIP excluding secrets, caches, virtual environments and installed dependencies.
-
-## Structure
-
-- `App.tsx`: navigation, saved library, direct playback entry and Your space.
-- `src/Home.tsx`, `src/Discover.tsx`, `src/spotlight.ts`: catalogue browsing.
-- `src/EmbeddedWatch.tsx`, `src/EmbedSurface*`, `src/providers/embedded.ts`: embedded playback.
-- `src/Watch.tsx`: native playback for public Archive files and the retained legacy adapter.
-- `src/ArtworkImage.tsx`, `src/CastMember.tsx`: artwork recovery and cast portraits.
-- `backend/watchmode_server.py`, `backend/discovery.py`: cached metadata and recommendations.
-- `backend/artwork.py`: bounded image-only fallback, with an explicit host allowlist and no redirects.
-- `backend/archive_source.py`: public Internet Archive catalogue integration.
-
-The legacy MovieBox backend launcher remains for reference. It previously returned a discontinued-version notice instead of requested movies; the app rejects the confirmed notice asset.
-
-## Latest player layout update
-
-Player details now include working Add to list and Share actions, episode selection before cast, and a For you section with fallback catalogue suggestions and visible retry states. Mobile artwork tries the restricted backend image endpoint first; failed portrait lookups can be retried. Expo was restarted with a cleared cache. These mobile changes still require physical-device verification; the downloadable APK predates this update. Dub switching and embedded-stream downloads remain unavailable through the current provider API.
+Expo Go owns its pre-app splash. Verify the custom native splash in a development build. EAS profiles remain in `eas.json`; this backend change does not require a native build.

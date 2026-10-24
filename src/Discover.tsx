@@ -7,7 +7,7 @@ import { Api } from './api';
 import type { Movie } from './catalog';
 import { colors as C } from './theme';
 
-const genres = [['home', 'For your next night in'], ['action', 'Action'], ['comedy', 'Comedy'], ['horror', 'Horror'], ['anime', 'Animation'], ['western', 'Series'], ['archive', 'Classics']];
+const genres = [['home', 'For your next night in'], ['movies', 'Movies'], ['anime', 'Animation'], ['western', 'Series'], ['rankings', 'Top rated'], ['archive', 'Classics']];
 export default function Discover({ api, open }: { api: Api; open: (movie: Movie) => void }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('home');
@@ -24,7 +24,7 @@ export default function Discover({ api, open }: { api: Api; open: (movie: Movie)
     setBusy(true); setError(''); setMovies([]);
     const timer = setTimeout(async () => {
       try {
-        const items = searching ? await api.search(query.trim(), controller.signal, category === 'archive' ? 'archive' : 'watchmode') : (await api.home(category, controller.signal)).flatMap(s => s.items);
+        const items = searching ? await api.search(query.trim(), controller.signal, category === 'archive' ? 'archive' : 'moviebox') : (await api.home(category, controller.signal)).flatMap(s => s.items);
         if (!controller.signal.aborted) setMovies([...new Map(items.map(m => [m.id, m])).values()]);
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Could not load titles.'); }
       finally { if (!controller.signal.aborted) setBusy(false); }

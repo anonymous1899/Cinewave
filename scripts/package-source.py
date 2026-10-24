@@ -12,9 +12,4 @@ for folder in ('src','tests','scripts','plugins','assets','backend'):
 with ZipFile(target,'w',ZIP_DEFLATED) as archive:
     for path in files:
         archive.write(path,Path('Cinewave')/path.relative_to(project))
-keyfile=project/'backend/.env'
-if keyfile.exists():
-    key=next((line.split('=',1)[1].strip() for line in keyfile.read_text().splitlines() if line.startswith('WATCHMODE_API_KEY=')),'')
-    with ZipFile(target) as archive:
-        assert not key or all(key.encode() not in archive.read(name) for name in archive.namelist()), 'Credential found in package'
-print(f'Packaged {len(files)} source files; configured key excluded.')
+print(f'Packaged {len(files)} source files; environment files excluded.')

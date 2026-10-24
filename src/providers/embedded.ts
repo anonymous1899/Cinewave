@@ -11,7 +11,7 @@ export const vidlink: EmbeddedProvider = {
     const id = positive(selection.tmdbId, 'TMDB ID');
     const path = selection.kind === 'movie' ? `/movie/${id}` : `/tv/${id}/${positive(selection.season, 'season')}/${positive(selection.episode, 'episode')}`;
     const url = new URL(path, origin);
-    url.search = new URLSearchParams({ primaryColor: 'D8FC71', autoplay: 'false', nextbutton: 'false',
+    url.search = new URLSearchParams({ primaryColor: '35E8A5', secondaryColor: '666666', iconColor: 'FFFFFF', title: 'false', autoplay: 'true', nextbutton: 'false',
       fallback_url: origin + '/?cinewave_error=unavailable',
       ...(Number.isFinite(selection.startAt) && selection.startAt! > 0 ? { startAt: String(Math.floor(selection.startAt!)) } : {}) }).toString();
     return url.toString();

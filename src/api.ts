@@ -1,8 +1,8 @@
-import { backendUrl, items, movie, shelves, validateStream, type Movie, type Season, type Stream, type WatchSource } from './catalog.ts';
+import { backendUrl, items, movie, shelves, validateStream, type Movie, type Season, type Stream } from './catalog.ts';
 
 export class Api {
   base: string;
-  provider: 'watchmode' | 'moviebox' = 'moviebox';
+  readonly provider = 'moviebox';
   private ready: Promise<unknown> | null = null;
   constructor(base: string) { this.base = backendUrl(base); }
   async request(path: string, signal?: AbortSignal, method = 'GET', body?: unknown): Promise<any> {
@@ -35,18 +35,18 @@ export class Api {
   async checkConnection(signal?: AbortSignal) {
     const health = await this.request('/health', signal);
     if (health.status !== 'ok') throw new Error('Cinewave is temporarily unavailable. Please try again.');
-    if (health.configured === false) throw new Error('Cinewave’s service is not configured yet. Please try again later.');
+    if (health.configured === false) throw new Error(health.message || 'Cinewave’s service is not configured yet. Please try again later.');
     await this.session();
   }
   private session() {
-    if (!this.ready) this.ready = this.request('/user-info').then(data => { this.provider = data.provider === 'watchmode' ? 'watchmode' : 'moviebox'; return data; }).catch(e => { this.ready = null; throw e; });
+    if (!this.ready) this.ready = this.request('/user-info').catch(e => { this.ready = null; throw e; });
     return this.ready;
   }
-  async home(category: string, signal?: AbortSignal, page = 1) { await this.session(); const path = this.provider === 'watchmode' && category !== 'archive' ? `/discover/${category}?page=${page}` : `/${category}`; return shelves((await this.request(path, signal)).data); }
+  async home(category: string, signal?: AbortSignal, page = 1) { await this.session(); return shelves((await this.request(`/${category}?page=${page}`, signal)).data); }
   async portrait(name: string, signal?: AbortSignal): Promise<{ avatar: string; source: string }> { return (await this.request(`/portrait?name=${encodeURIComponent(name)}`, signal)).data; }
   async credits(id: string, signal?: AbortSignal): Promise<NonNullable<Movie['cast']>> { return (await this.request(`/credits/${encodeURIComponent(id)}`, signal)).data?.cast || []; }
   async recommendations(id: string, signal?: AbortSignal) { await this.session(); return items((await this.request(`/recommendations/${encodeURIComponent(id)}`, signal)).data); }
-  async search(q: string, signal?: AbortSignal, source: 'watchmode' | 'archive' = 'watchmode') { await this.session(); return items((await this.request(`${source === 'archive' ? '/archive' : ''}/search?q=${encodeURIComponent(q)}`, signal)).data); }
+  async search(q: string, signal?: AbortSignal, source: 'moviebox' | 'archive' = 'moviebox') { await this.session(); return items((await this.request(`${source === 'archive' ? '/archive' : ''}/search?q=${encodeURIComponent(q)}`, signal)).data); }
   async detail(id: string, signal?: AbortSignal): Promise<Movie> {
     await this.session(); const data = movie((await this.request(`${id.startsWith('ia:') ? '/archive/detail/' + encodeURIComponent(id.slice(3)) : '/detail/' + encodeURIComponent(id)}`, signal)).data);
     if (!data) throw new Error('This title is unavailable.'); return data;
@@ -55,14 +55,9 @@ export class Api {
     await this.session(); const data = (await this.request(`/episodes/${encodeURIComponent(id)}`, signal)).data;
     return Array.isArray(data?.seasons) ? data.seasons : [];
   }
-  async stream(id: string, season: number, episode: number, quality: string, signal?: AbortSignal): Promise<Stream> {
-    await this.session(); const data = await this.request(`${id.startsWith('ia:') ? '/archive/stream/' + encodeURIComponent(id.slice(3)) : '/stream/' + encodeURIComponent(id)}?season=${season}&episode=${episode}&quality=${encodeURIComponent(quality)}`, signal);
+  async stream(id: string, season: number, episode: number, quality: string, signal?: AbortSignal, resourceId?: string): Promise<Stream> {
+    await this.session(); const resource = resourceId ? `&resource_id=${encodeURIComponent(resourceId)}` : '';
+    const data = await this.request(`${id.startsWith('ia:') ? '/archive/stream/' + encodeURIComponent(id.slice(3)) : '/stream/' + encodeURIComponent(id)}?season=${season}&episode=${episode}&quality=${encodeURIComponent(quality)}${resource}`, signal);
     return validateStream(data);
-  }
-  async sources(id: string, signal?: AbortSignal): Promise<WatchSource[]> {
-    await this.session();
-    const data = (await this.request(`/sources/${encodeURIComponent(id)}`, signal)).data;
-    if (!Array.isArray(data)) throw new Error('The server returned an invalid provider list.');
-    return data.filter((x): x is WatchSource => !!x && typeof x.name === 'string' && typeof x.url === 'string' && /^https?:\/\//i.test(x.url));
   }
 }

@@ -25,7 +25,23 @@ test('rejects the confirmed upgrade clip even when backend reports a movie-lengt
   const short = { url: 'https://cdn.example.com/other/2026/10/10/legitimate-short.mp4', duration: 23 };
   assert.equal(validateStream(short), short);
 });
-test('Watchmode titles retain their provider and backdrop', () => {
-  const m=movie({id:'123',title:'A Film',provider:'watchmode',backdrop:'https://example.com/b.jpg'});
-  assert.equal(m.provider,'watchmode'); assert.equal(m.backdrop,'https://example.com/b.jpg');
+test('MovieBox titles retain their provider and backdrop', () => {
+  const m=movie({id:'123',title:'A Film',provider:'moviebox',backdrop:'https://example.com/b.jpg'});
+  assert.equal(m.provider,'moviebox'); assert.equal(m.backdrop,'https://example.com/b.jpg');
+});
+
+test('MovieBox detail retains real dubbed subject and resource identifiers without inventing languages', () => {
+  const title = movie({ id: 'original', title: 'A Film', languages: [
+    { id: null, subjectId: '3552262265162844888', name: 'Hindi dub', type: 'dub' },
+    { id: 'resource-2', subjectId: 'original', name: 'English', type: 'resource' },
+    { id: 'resource-2', subjectId: 'original', name: 'English', type: 'resource' },
+    { id: null, subjectId: 'original', name: 'Unplayable', type: 'resource' },
+    { subjectId: '', name: 'Invalid', type: 'dub' },
+    { subjectId: 9999999999999999999, name: 'Rounded ID', type: 'dub' },
+  ] });
+  assert.deepEqual(title.languages, [
+    { subjectId: '3552262265162844888', resourceId: undefined, label: 'Hindi dub', type: 'dub' },
+    { subjectId: 'original', resourceId: 'resource-2', label: 'English', type: 'resource' },
+  ]);
+  assert.deepEqual(movie({ id: 'empty', title: 'No supplied versions' }).languages, []);
 });

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandMark } from './Brand';
@@ -7,25 +7,25 @@ import { Api } from './api';
 import type { Movie, Season } from './catalog';
 import EmbedSurface from './EmbedSurface';
 import { readPlayerEvent, streamingProvider as provider, vidlink } from './providers/embedded';
-import { colors as C } from './theme';
+
 import { NavigationBar } from 'expo-navigation-bar';
 import { useLandscape } from './useLandscape';
+import PlayerDetails, { PlayerHeader } from './PlayerDetails';
 
 type Playback = { movie: Movie; season: number; episode: number };
 type Progress = Playback & { seconds: number; event?: string };
 type Props = {
   api: Api; playback: Playback; progress?: Progress; onProgress: (p: Progress) => void; onClose: () => void;
   onSelectEpisode: (playback: Playback) => void; mini: boolean; onMini: () => void;
+  saved: boolean; onToggleSaved: (movie: Movie) => void; onInfo: (movie: Movie) => void; onSelectTitle: (movie: Movie) => void;
 };
 
-export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelectEpisode, mini, onMini }: Props) {
+export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelectEpisode, mini, onMini, saved, onToggleSaved, onInfo, onSelectTitle }: Props) {
   const landscape = useLandscape(!mini);
   const [movie, setMovie] = useState(playback.movie);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [season, setSeason] = useState(playback.season);
   const [episode, setEpisode] = useState(playback.episode);
-  const [seasonInput, setSeasonInput] = useState(String(playback.season));
-  const [episodeInput, setEpisodeInput] = useState(String(playback.episode));
   const [activeProvider, setActiveProvider] = useState(provider);
   const [fallbackTried, setFallbackTried] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -61,9 +61,9 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
           if (list.length && (!selected || !foundEpisode)) {
             const nextSeason = selected || list[0]; const firstEpisode = Number(nextSeason.episodes[0]?.episodeNumber || 1);
             setSeason(Number(nextSeason.seasonNumber)); setEpisode(firstEpisode);
-            setSeasonInput(String(nextSeason.seasonNumber)); setEpisodeInput(String(firstEpisode)); setStartAt(0);
+            setStartAt(0);
           }
-          if (!list.length || !list.some(item => item.episodes.length)) setEpisodeError('Episode listings are unavailable. You can enter season and episode numbers below.');
+          if (!list.length || !list.some(item => item.episodes.length)) setEpisodeError('Episode listings are unavailable for this title.');
         } catch (e) { if (!c.signal.aborted) setEpisodeError(e instanceof Error ? e.message : 'Episode listings are unavailable.'); }
       } else setSeasons([]);
     }).catch(e => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'Could not prepare this title.'); })
@@ -96,7 +96,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
 
   function choose(s: number, e: number) {
     setStartAt(resume.current?.season === s && resume.current?.episode === e ? resume.current.seconds : 0);
-    setSeason(s); setEpisode(e); setSeasonInput(String(s)); setEpisodeInput(String(e)); setError(''); setEpisodeError('');
+    setSeason(s); setEpisode(e); setError(''); setEpisodeError('');
     onSelectEpisode({ movie, season: s, episode: e });
   }
   function retryPlayer() { setError(''); setLoading(true); setRetry(n => n + 1); }
@@ -106,44 +106,31 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
     audioNoticeTimer.current = setTimeout(() => setAudioNotice(false), 2200);
   }
 
-  return <SafeAreaView edges={mini || landscape ? [] : undefined} style={[styles.screen, mini && styles.miniScreen]}><StatusBar hidden={landscape}/><NavigationBar hidden={landscape} style="light"/>
-    {!mini && !landscape && <View style={styles.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={onClose} style={styles.iconButton}><Ionicons name="arrow-back" size={22} color={C.text}/></Pressable>
-      <Text numberOfLines={1} style={styles.headerTitle}>{movie.title}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.audioButton}><Ionicons name="volume-high-outline" size={17} color={C.text}/><Text style={styles.audioButtonText}>Audio</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Minimize player" onPress={onMini} style={styles.iconButton}><Ionicons name="chevron-down" size={22} color={C.text}/></Pressable>
-    </View>}
+  return <SafeAreaView edges={mini || landscape ? [] : ['top']} style={styles.screen}>
+    <StatusBar hidden={landscape}/><NavigationBar hidden={landscape} style="light"/>
+    {!mini && !landscape && <PlayerHeader onClose={onClose}/>}
     <View style={[styles.player, mini && styles.miniPlayer, landscape && styles.fullscreenPlayer]}>
-      {landscape && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.fullscreenAudioButton}><Ionicons name="volume-high-outline" size={17} color={C.text}/><Text style={styles.audioButtonText}>Audio</Text></Pressable>}
+      {landscape && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.fullscreenAudioButton}><Ionicons name="volume-high-outline" size={17} color="#FFF"/><Text style={styles.audioButtonText}>Audio</Text></Pressable>}
       {!busy && !error && !!url && <EmbedSurface key={`${url}:${retry}`} url={url} provider={activeProvider}
         onLoaded={() => { loadedUrl.current = url; setLoading(false); }}
         onFailure={message => {
           if (!fallbackTried && activeProvider.id === 'vidsrc') { setFallbackTried(true); setActiveProvider(vidlink); loadedUrl.current = ''; setLoading(true); }
           else { setError(message); setLoading(false); }
-        }} onMessage={receive} />}
-      {(busy || loading) && !error && <View pointerEvents="none" style={styles.brandOverlay}><BrandMark size={mini ? 40 : 72}/></View>}
-      {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={28} color={C.accent}/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
+        }} onMessage={receive}/>}
+      {(busy || loading) && !error && <View pointerEvents="none" style={styles.brandOverlay}><BrandMark size={mini ? 36 : 54}/></View>}
+      {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={24} color="#35E8A5"/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
       {audioNotice && !mini && <View pointerEvents="none" style={styles.audioNotice}><Text style={styles.audioNoticeText}>Audio language options unavailable</Text></View>}
     </View>
-    {!mini && !landscape && movie.series && <ScrollView style={styles.details} contentContainerStyle={styles.detailsContent}>
-      <Text style={styles.kicker}>SEASON {season} · EPISODE {episode}</Text>
-      {!!episodeError && <Text style={styles.body}>{episodeError}</Text>}
-      {!!seasons.length && <>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choices}>{seasons.map(item => <Pressable key={item.seasonNumber} accessibilityRole="button" accessibilityState={{ selected: Number(item.seasonNumber) === season }} style={[styles.chip, Number(item.seasonNumber) === season && styles.selected]} onPress={() => choose(Number(item.seasonNumber), Number(item.episodes[0]?.episodeNumber || 1))}><Text style={{ color: Number(item.seasonNumber) === season ? C.bg : C.text }}>Season {item.seasonNumber}</Text></Pressable>)}</ScrollView>
-        {!!seasons.find(item => Number(item.seasonNumber) === season)?.episodes.length
-          ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choices}>{seasons.find(item => Number(item.seasonNumber) === season)?.episodes.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: Number(item.episodeNumber) === episode }} accessibilityLabel={`Play episode ${item.episodeNumber}: ${item.title}`} style={[styles.chip, Number(item.episodeNumber) === episode && styles.selected]} onPress={() => choose(season, Number(item.episodeNumber))}><Text numberOfLines={1} style={{ color: Number(item.episodeNumber) === episode ? C.bg : C.text }}>{item.episodeNumber}. {item.title}</Text></Pressable>)}</ScrollView>
-          : <Text style={styles.body}>Episodes are unavailable for this season.</Text>}
-      </>}
-      {!seasons.length && <View style={styles.fallbackFields}><TextInput accessibilityLabel="Season number" keyboardType="number-pad" placeholder="Season" placeholderTextColor={C.muted} value={seasonInput} onChangeText={setSeasonInput} style={styles.input}/><TextInput accessibilityLabel="Episode number" keyboardType="number-pad" placeholder="Episode" placeholderTextColor={C.muted} value={episodeInput} onChangeText={setEpisodeInput} style={styles.input}/><Pressable accessibilityRole="button" style={styles.retryButton} onPress={() => { const s = Number(seasonInput), e = Number(episodeInput); if (Number.isSafeInteger(s) && s > 0 && Number.isSafeInteger(e) && e > 0) choose(s,e); else setEpisodeError('Enter positive whole season and episode numbers.'); }}><Text style={styles.retryText}>Play episode</Text></Pressable></View>}
-    </ScrollView>}
+    {!mini && !landscape && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={season} episode={episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={choose} onAudio={showAudioNotice} audioLabel="Audio language" onMini={onMini}/>}
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg }, miniScreen: { backgroundColor: '#000' },
-  header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }, iconButton: { minWidth: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, headerTitle: { flex: 1, color: C.text, fontWeight: '700', fontSize: 15 },
-  audioButton: { minHeight: 36, paddingHorizontal: 9, borderRadius: 10, backgroundColor: '#FFFFFF12', flexDirection: 'row', alignItems: 'center', gap: 5 }, fullscreenAudioButton: { position: 'absolute', zIndex: 3, top: 12, left: 12, minHeight: 34, paddingHorizontal: 9, borderRadius: 10, backgroundColor: '#100D16CC', flexDirection: 'row', alignItems: 'center', gap: 5 }, audioButtonText: { color: C.text, fontSize: 10, fontWeight: '600' }, audioNotice: { position: 'absolute', zIndex: 4, bottom: 16, left: 12, right: 12, alignItems: 'center' }, audioNoticeText: { color: C.text, backgroundColor: '#211A2BEE', overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, fontSize: 12, textAlign: 'center' },
-  player: { flex: 1, width: '100%', minHeight: 240, backgroundColor: '#000', borderBottomWidth: 2, borderBottomColor: C.line }, miniPlayer: { flex: 1, width: '100%', aspectRatio: undefined, minHeight: undefined, maxHeight: undefined, borderBottomWidth: 0 }, fullscreenPlayer: { flex: 1, position: 'relative', width: '100%', height: undefined, aspectRatio: undefined, minHeight: undefined, maxHeight: undefined, borderBottomWidth: 0 },
-  brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg, gap: 12 }, body: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: 'center' }, retryButton: { backgroundColor: C.accent, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 24 }, retryText: { color: C.bg, fontWeight: '700' },
-  details: { flexGrow: 0, maxHeight: 230 }, detailsContent: { padding: 16, gap: 10, paddingBottom: 24 }, kicker: { color: C.accent, fontSize: 10, letterSpacing: 1.6, fontWeight: '700' }, choices: { gap: 8, paddingVertical: 4 }, chip: { paddingHorizontal: 15, paddingVertical: 12, borderWidth: 1, borderColor: C.line, borderRadius: 22, maxWidth: 250 }, selected: { backgroundColor: C.accent, borderColor: C.accent }, fallbackFields: { flexDirection: 'row', gap: 8, alignItems: 'center' }, input: { minWidth: 72, flex: 1, color: C.text, borderColor: C.line, borderWidth: 1, padding: 12, borderRadius: 10 },
+  screen: { flex: 1, backgroundColor: '#101010' },
+  player: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000', overflow: 'hidden', flexShrink: 0 },
+  miniPlayer: { flex: 1, width: '100%', height: '100%', aspectRatio: undefined },
+  fullscreenPlayer: { flex: 1, width: '100%', height: '100%', aspectRatio: undefined },
+  fullscreenAudioButton: { position: 'absolute', zIndex: 3, top: 10, left: 10, minHeight: 34, paddingHorizontal: 9, borderRadius: 8, backgroundColor: '#0009', flexDirection: 'row', alignItems: 'center', gap: 5 }, audioButtonText: { color: '#FFF', fontSize: 10, fontWeight: '600' },
+  audioNotice: { position: 'absolute', zIndex: 4, bottom: 45, left: 12, right: 12, alignItems: 'center' }, audioNoticeText: { color: '#FFF', backgroundColor: '#252525F0', overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, fontSize: 12, textAlign: 'center' },
+  brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#101010', gap: 9 }, body: { color: '#AAA', fontSize: 12, lineHeight: 18, textAlign: 'center' }, retryButton: { backgroundColor: '#35E8A5', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 24 }, retryText: { color: '#101010', fontWeight: '700' },
 });
