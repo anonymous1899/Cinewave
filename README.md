@@ -33,3 +33,7 @@ python -m unittest discover -s backend/tests
 ```
 
 EAS profiles and native splash configuration are unchanged. No native build is required for this routing correction.
+
+## Android fullscreen rotation
+
+The fullscreen correction requires a new Android binary. During prebuild, `plugins/withWebViewFullscreen.cjs` applies the reviewed WebView 13.16.1 callback change: force sensor landscape on entry, preserve the prior native orientation policy, and notify the existing React Native fullscreen controller on entry/exit. The wrapper's DOM event remains a fallback. Expo Go cannot include this native patch; reloading its QR alone will not enable the correction. Player URLs and language/subtitle/quality controls are unchanged.

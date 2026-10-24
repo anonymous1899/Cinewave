@@ -8,6 +8,6 @@ const config: ExpoConfig = {
     NSAppTransportSecurity: { NSAllowsLocalNetworking: true, ...(development ? { NSAllowsArbitraryLoads: true } : {}) }
   } },
   android: { package: 'com.cinewave.mobile', adaptiveIcon: { foregroundImage: './assets/brand-mark.png', backgroundColor: '#151020' } },
-  plugins: ['expo-system-ui', 'expo-screen-orientation', ['expo-splash-screen', { image: './assets/brand-mark.png', imageWidth: 180, backgroundColor: '#151020' }], ['expo-navigation-bar', { enforceContrast: false, style: 'light' }], 'expo-status-bar', './plugins/withWindowsNativePaths.cjs', './plugins/withRemoveOverlayPermission.cjs', ['./plugins/withLocalBackend.cjs', { enabled: development }], ['expo-video', { supportsPictureInPicture: true, supportsBackgroundPlayback: true }]],
+  plugins: ['expo-system-ui', 'expo-screen-orientation', ['expo-splash-screen', { image: './assets/brand-mark.png', imageWidth: 180, backgroundColor: '#151020' }], ['expo-navigation-bar', { enforceContrast: false, style: 'light' }], 'expo-status-bar', './plugins/withWindowsNativePaths.cjs', './plugins/withWebViewFullscreen.cjs', './plugins/withRemoveOverlayPermission.cjs', ['./plugins/withLocalBackend.cjs', { enabled: development }], ['expo-video', { supportsPictureInPicture: true, supportsBackgroundPlayback: true }]],
 };
 export default config;

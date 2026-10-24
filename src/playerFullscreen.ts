@@ -48,11 +48,12 @@ export function fullscreenMessage(raw: string, token: string): boolean | null {
 // no cross-origin media inspection, player-method overrides or stream access is needed.
 export function fullscreenBridge(token: string): string {
   return `(function(){
-    var token=${JSON.stringify(token)}, last=null;
-    function notify(){
-      var active=!!(document.fullscreenElement||document.webkitFullscreenElement);
+    var token=${JSON.stringify(token)}, last=null, nativeObserved=false;
+    function emit(active){
       if(active!==last){last=active;window.ReactNativeWebView.postMessage(JSON.stringify({type:'CINEWAVE_FULLSCREEN',token:token,active:active}));}
     }
+    function notify(){if(!nativeObserved)emit(!!(document.fullscreenElement||document.webkitFullscreenElement));}
+    window.__cinewaveNativeFullscreen=function(active){nativeObserved=true;emit(!!active);};
     window.__cinewaveExitFullscreen=function(){
       var exit=document.exitFullscreen||document.webkitExitFullscreen;
       if(exit&&(document.fullscreenElement||document.webkitFullscreenElement)){

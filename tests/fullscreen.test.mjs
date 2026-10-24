@@ -70,4 +70,14 @@ test('wrapper observes nested fullscreen, exits it, and resizes without changing
   assert.equal(fullscreenMessage(JSON.stringify(messages[1]), 'session'), false);
   assert.equal(fullscreenMessage(JSON.stringify(messages[0]), 'different'), null);
   assert.equal(fullscreenMessage('{"type":"CINEWAVE_FULLSCREEN","token":"session","active":"true"}', 'session'), null);
+  // Android can show its native custom view without any DOM fullscreen event.
+  messages.length = 0;
+  document.fullscreenElement = null;
+  window.__cinewaveNativeFullscreen(true);
+  listeners.fullscreenchange();
+  assert.deepEqual(messages.map(x => x.active), [true]);
+  document.fullscreenElement = frame;
+  window.__cinewaveNativeFullscreen(false);
+  listeners.fullscreenchange();
+  assert.deepEqual(messages.map(x => x.active), [true, false]);
 });
