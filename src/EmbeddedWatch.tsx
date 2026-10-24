@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandMark } from './Brand';
 import { Api } from './api';
 import type { Movie, Season } from './catalog';
-import EmbedSurface from './EmbedSurface';
+import EmbedSurface, { type EmbedSurfaceHandle } from './EmbedSurface';
 import { readPlayerEvent, streamingProvider as provider } from './providers/embedded';
 
 import { NavigationBar } from 'expo-navigation-bar';
 import { useLandscape } from './useLandscape';
+import { useEmbeddedFullscreen } from './useEmbeddedFullscreen';
 import PlayerDetails, { PlayerHeader } from './PlayerDetails';
 
 type Playback = { movie: Movie; season: number; episode: number };
@@ -23,6 +24,11 @@ type Props = {
 export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelectEpisode, mini, onMini, saved, onToggleSaved, onInfo, onSelectTitle }: Props) {
   const landscape = useLandscape(!mini);
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const surface = useRef<EmbedSurfaceHandle>(null);
+  const exitWebFullscreen = useCallback(() => surface.current?.exitFullscreen(), []);
+  const { fullscreen, change: fullscreenChanged } = useEmbeddedFullscreen({ mini, landscape, onClose, exitWebFullscreen });
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [movie, setMovie] = useState(playback.movie);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [season, setSeason] = useState(playback.season);
@@ -105,12 +111,12 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
     audioNoticeTimer.current = setTimeout(() => setAudioNotice(false), 2200);
   }
 
-  return <SafeAreaView edges={mini || landscape ? [] : ['top']} style={styles.screen}>
-    <StatusBar hidden={landscape}/><NavigationBar hidden={landscape} style="light"/>
-    {!mini && !landscape && <PlayerHeader onClose={onClose}/>}
-    <View style={[styles.player, Platform.OS === 'web' && !mini && { maxHeight: height * .5 }, mini && styles.miniPlayer, landscape && styles.fullscreenPlayer]}>
-      {landscape && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={styles.fullscreenAudioButton}><Ionicons name="volume-high-outline" size={17} color="#FFF"/><Text style={styles.audioButtonText}>Audio</Text></Pressable>}
-      {!busy && !error && !!url && <EmbedSurface key={`${url}:${retry}`} url={url} provider={activeProvider}
+  return <SafeAreaView edges={mini || fullscreen ? [] : ['top']} style={styles.screen}>
+    <StatusBar hidden={fullscreen}/><NavigationBar hidden={fullscreen} style="light"/>
+    {!mini && !fullscreen && <PlayerHeader onClose={onClose}/>}
+    <View onLayout={({ nativeEvent: { layout } }) => setViewport(previous => previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height })} style={[styles.player, Platform.OS === 'web' && !mini && !fullscreen && { maxHeight: height * .5 }, mini && styles.miniPlayer, fullscreen && styles.fullscreenPlayer]}>
+      {fullscreen && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Audio language" onPress={showAudioNotice} style={[styles.fullscreenAudioButton, { top: Math.max(10, insets.top), left: Math.max(10, insets.left) }]}><Ionicons name="volume-high-outline" size={17} color="#FFF"/><Text style={styles.audioButtonText}>Audio</Text></Pressable>}
+      {!busy && !error && !!url && <EmbedSurface ref={surface} key={`${url}:${retry}`} url={url} provider={activeProvider} viewport={viewport} onFullscreenChange={fullscreenChanged}
         onLoaded={() => { loadedUrl.current = url; setLoading(false); }}
         onFailure={message => {
           setError(message); setLoading(false);
@@ -119,7 +125,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
       {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={24} color="#35E8A5"/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
       {audioNotice && !mini && <View pointerEvents="none" style={styles.audioNotice}><Text style={styles.audioNoticeText}>Audio language options unavailable</Text></View>}
     </View>
-    {!mini && !landscape && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={season} episode={episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={choose} onAudio={showAudioNotice} audioLabel="Audio language" onMini={onMini}/>}
+    {!mini && !fullscreen && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={season} episode={episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={choose} onAudio={showAudioNotice} audioLabel="Audio language" onMini={onMini}/>}
   </SafeAreaView>;
 }
 
@@ -127,7 +133,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#101010' },
   player: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000', overflow: 'hidden', flexShrink: 0 },
   miniPlayer: { flex: 1, width: '100%', height: '100%', aspectRatio: undefined },
-  fullscreenPlayer: { flex: 1, width: '100%', height: '100%', aspectRatio: undefined },
+  fullscreenPlayer: { ...StyleSheet.absoluteFill, width: '100%', height: '100%', aspectRatio: undefined },
   fullscreenAudioButton: { position: 'absolute', zIndex: 3, top: 10, left: 10, minHeight: 34, paddingHorizontal: 9, borderRadius: 8, backgroundColor: '#0009', flexDirection: 'row', alignItems: 'center', gap: 5 }, audioButtonText: { color: '#FFF', fontSize: 10, fontWeight: '600' },
   audioNotice: { position: 'absolute', zIndex: 4, bottom: 45, left: 12, right: 12, alignItems: 'center' }, audioNoticeText: { color: '#FFF', backgroundColor: '#252525F0', overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, fontSize: 12, textAlign: 'center' },
   brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#101010', gap: 9 }, body: { color: '#AAA', fontSize: 12, lineHeight: 18, textAlign: 'center' }, retryButton: { backgroundColor: '#35E8A5', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 24 }, retryText: { color: '#101010', fontWeight: '700' },

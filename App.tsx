@@ -114,12 +114,14 @@ function Main() {
   function retryConnection() { setConnectionStatus('checking'); setConnectionRetry(value => value + 1); }
   function openTitle(m: Movie) { setDetail(null); setMiniPlayer(false); setPlayback({ movie: m, season: library.progress[m.id]?.season || 1, episode: library.progress[m.id]?.episode || 1 }); }
   function toggle(m: Movie) { setLibrary(v => ({ ...v, saved: v.saved.some(x => x.id === m.id) ? v.saved.filter(x => x.id !== m.id) : [...v.saved, m] })); }
-  function closePlayback() { setPlayback(null); setMiniPlayer(false); if (Platform.OS !== 'web') ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); }
+  function closePlayback() { setPlayback(null); setMiniPlayer(false); if (Platform.OS !== 'web' && playback?.movie.provider === 'archive') ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); }
   async function minimizePlayback() { if (Platform.OS !== 'web' && width > height) await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); setMiniPlayer(true); setDetail(null); }
   useEffect(() => {
     if (!detail && !playback) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (detail) { setDetail(null); return true; }
+      // The embedded player exits WebView fullscreen before changing orientation.
+      if (playback?.movie.provider !== 'archive' && !miniPlayer) return false;
       if (width > height && Platform.OS !== 'web') { ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {}); return true; }
       if (miniPlayer) { setMiniPlayer(false); return true; }
       closePlayback(); return true;
