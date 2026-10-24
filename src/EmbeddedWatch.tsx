@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandMark } from './Brand';
@@ -8,6 +8,8 @@ import type { Movie, Season } from './catalog';
 import EmbedSurface from './EmbedSurface';
 import { readPlayerEvent, streamingProvider as provider, vidlink } from './providers/embedded';
 import { colors as C } from './theme';
+import { NavigationBar } from 'expo-navigation-bar';
+import { useLandscape } from './useLandscape';
 
 type Playback = { movie: Movie; season: number; episode: number };
 type Progress = Playback & { seconds: number; event?: string };
@@ -17,8 +19,7 @@ type Props = {
 };
 
 export default function EmbeddedWatch({ api, playback, progress, onProgress, onClose, onSelectEpisode, mini, onMini }: Props) {
-  const { width, height } = useWindowDimensions();
-  const landscape = !mini && Platform.OS !== 'web' && width > height;
+  const landscape = useLandscape(!mini);
   const [movie, setMovie] = useState(playback.movie);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [season, setSeason] = useState(playback.season);
@@ -97,7 +98,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   }
   function retryPlayer() { setError(''); setLoading(true); setRetry(n => n + 1); }
 
-  return <SafeAreaView edges={mini || landscape ? [] : undefined} style={[styles.screen, mini && styles.miniScreen]}>{landscape && <StatusBar hidden />}
+  return <SafeAreaView edges={mini || landscape ? [] : undefined} style={[styles.screen, mini && styles.miniScreen]}><StatusBar hidden={landscape}/><NavigationBar hidden={landscape} style="light"/>
     {!mini && !landscape && <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={onClose} style={styles.iconButton}><Ionicons name="arrow-back" size={22} color={C.text}/></Pressable>
       <Text numberOfLines={1} style={styles.headerTitle}>{movie.title}</Text>
@@ -130,7 +131,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg }, miniScreen: { backgroundColor: '#000' },
   header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }, iconButton: { minWidth: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, headerTitle: { flex: 1, color: C.text, fontWeight: '700', fontSize: 15 },
-  player: { width: '100%', aspectRatio: 16/9, maxHeight: 390, backgroundColor: '#000', borderBottomWidth: 2, borderBottomColor: C.line }, miniPlayer: { flex: 1, width: '100%', aspectRatio: undefined, maxHeight: undefined, borderBottomWidth: 0 }, fullscreenPlayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: undefined, height: undefined, aspectRatio: undefined, maxHeight: undefined, borderBottomWidth: 0 },
+  player: { flex: 1, width: '100%', minHeight: 240, backgroundColor: '#000', borderBottomWidth: 2, borderBottomColor: C.line }, miniPlayer: { flex: 1, width: '100%', aspectRatio: undefined, minHeight: undefined, maxHeight: undefined, borderBottomWidth: 0 }, fullscreenPlayer: { flex: 1, position: 'relative', width: '100%', height: undefined, aspectRatio: undefined, minHeight: undefined, maxHeight: undefined, borderBottomWidth: 0 },
   brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg, gap: 12 }, body: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: 'center' }, retryButton: { backgroundColor: C.accent, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 24 }, retryText: { color: C.bg, fontWeight: '700' },
-  details: { flex: 1 }, detailsContent: { padding: 20, gap: 12, paddingBottom: 38 }, kicker: { color: C.accent, fontSize: 10, letterSpacing: 1.6, fontWeight: '700' }, choices: { gap: 8, paddingVertical: 4 }, chip: { paddingHorizontal: 15, paddingVertical: 12, borderWidth: 1, borderColor: C.line, borderRadius: 22, maxWidth: 250 }, selected: { backgroundColor: C.accent, borderColor: C.accent }, fallbackFields: { flexDirection: 'row', gap: 8, alignItems: 'center' }, input: { minWidth: 72, flex: 1, color: C.text, borderColor: C.line, borderWidth: 1, padding: 12, borderRadius: 10 },
+  details: { flexGrow: 0, maxHeight: 230 }, detailsContent: { padding: 16, gap: 10, paddingBottom: 24 }, kicker: { color: C.accent, fontSize: 10, letterSpacing: 1.6, fontWeight: '700' }, choices: { gap: 8, paddingVertical: 4 }, chip: { paddingHorizontal: 15, paddingVertical: 12, borderWidth: 1, borderColor: C.line, borderRadius: 22, maxWidth: 250 }, selected: { backgroundColor: C.accent, borderColor: C.accent }, fallbackFields: { flexDirection: 'row', gap: 8, alignItems: 'center' }, input: { minWidth: 72, flex: 1, color: C.text, borderColor: C.line, borderWidth: 1, padding: 12, borderRadius: 10 },
 });
