@@ -37,3 +37,13 @@ EAS profiles and native splash configuration are unchanged. No native build is r
 ## Android fullscreen rotation
 
 The fullscreen correction requires a new Android binary. During prebuild, `plugins/withWebViewFullscreen.cjs` applies the reviewed WebView 13.16.1 callback change: force sensor landscape on entry, preserve the prior native orientation policy, and notify the existing React Native fullscreen controller on entry/exit. The wrapper's DOM event remains a fallback. Expo Go cannot include this native patch; reloading its QR alone will not enable the correction. Player URLs and language/subtitle/quality controls are unchanged.
+
+## International discovery and image caching
+
+Discovery now includes Bollywood (Hindi films and series), Hollywood (English-language films), Korean Dramas (Korean drama series), International Movies, Japanese Anime, and Trending Worldwide. Existing categories remain available. These use the configured Watchmode metadata API's primary-language and genre filters; they do not indicate available dubbed audio. Watchmode accepts original-script and translated title searches, including Korean and Japanese. No TMDB credential or metadata-provider migration is required.
+
+Collections are cached in memory for five minutes, isolated by category and page. Refresh bypasses the collection cache. Spotlight prefers complete rated backdrops, uses bounded TMDB w780 images, prefetches the next slide, and uses Expo Image memory/disk caching with a short fade and a gradient fallback. Successful CDN recovery is remembered during the app session.
+
+App-owned player controls use the shared coral/purple theme with larger touch targets. Public-file playback supports real brightness changes that restore the previous setting on exit; PiP is shown only when the device supports it. Next Episode appears only when another episode exists. The nonfunctional Download action has been removed. VidSrc's embedded controls, supported track options, URLs, and fullscreen architecture are unchanged; the app does not fabricate or remotely control unsupported embedded options.
+
+`expo-image` and `expo-brightness` were added with Expo's SDK-compatible installer. Installed APKs require a new native build to include these modules. Android JavaScript export is a compilation check, not a replacement APK or physical-device test.

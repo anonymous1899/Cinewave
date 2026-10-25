@@ -2,15 +2,29 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query
 
+# Metadata languages describe the title, never the player's available audio tracks.
+LANGUAGES = {
+    'bollywood': 'hi', 'hollywood': 'en', 'korean': 'ko',
+    'international': 'hi,ko,ja,zh,tr,es,fr,de,ar,pt,ta,te', 'anime-jp': 'ja',
+}
+LABELS = {'movies':'Popular movies', 'western':'Popular series', 'action':'Action & adventure',
+          'comedy':'Comedy night', 'horror':'Horror & suspense', 'anime':'Animation',
+          'rankings':'Top rated picks', 'bollywood':'Bollywood', 'hollywood':'Hollywood',
+          'korean':'Korean Dramas', 'international':'International Movies',
+          'anime-jp':'Anime', 'worldwide':'Trending Worldwide'}
+
 
 def create_router(upstream, enrich, title_detail):
     router = APIRouter()
 
     def collection(category, page=1):
-        params = {'types': 'tv_series,tv_miniseries' if category == 'western' else 'movie',
+        types = 'tv_series,tv_miniseries' if category in ('western', 'korean') else 'movie,tv_series,tv_miniseries' if category in ('bollywood', 'anime-jp', 'worldwide') else 'movie'
+        params = {'types': types,
                   'sort_by': 'popularity_desc', 'limit': 16, 'page': page,
                   'release_date_end': int(datetime.now(timezone.utc).strftime('%Y%m%d'))}
-        genre_name = {'action': 'action', 'comedy': 'comedy', 'horror': 'horror', 'anime': 'animation'}.get(category)
+        if category in LANGUAGES:
+            params['languages'] = LANGUAGES[category]
+        genre_name = {'action': 'action', 'comedy': 'comedy', 'horror': 'horror', 'anime': 'animation', 'anime-jp': 'animation', 'korean': 'drama'}.get(category)
         if genre_name:
             genres = upstream('genres', ttl=604800)
             match = next((g['id'] for g in genres if g.get('name', '').lower() == genre_name), None)
@@ -24,13 +38,11 @@ def create_router(upstream, enrich, title_detail):
 
     @router.get('/discover/{category}')
     def discover(category: str, page: int = Query(1, ge=1, le=100)):
-        labels = {'movies':'Popular movies', 'western':'Popular series', 'action':'Action & adventure',
-                  'comedy':'Comedy night', 'horror':'Horror & suspense', 'anime':'Animation', 'rankings':'Top rated picks'}
         if category == 'home':
             movies, series = collection('movies', page), collection('western', page)
             sections = [{'title':'Popular movies', 'items':movies}, {'title':'Popular series', 'items':series}]
-        elif category in labels:
-            sections = [{'title':labels[category], 'items':collection(category, page)}]
+        elif category in LABELS:
+            sections = [{'title':LABELS[category], 'items':collection(category, page)}]
         else:
             raise HTTPException(404, 'Unknown discovery category.')
         return {'code':0, 'data':{'list':sections}, 'page':page}

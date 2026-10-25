@@ -5,10 +5,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from './ArtworkImage';
 import { Api } from './api';
 import type { Movie, Season } from './catalog';
+import { colors as C } from './theme';
+import { nextEpisode } from './playerNavigation';
 
-const WHITE = '#F5F5F5';
-const MUTED = '#979797';
-const GREEN = '#35E8A5';
+const WHITE = C.text;
+const MUTED = C.muted;
+const GREEN = C.green;
 
 export function showPlayerHelp() {
   Alert.alert('Playback help', 'Use fullscreen to rotate the video. Open Audio language for versions supplied by this title. Subtitles and playback settings are available in the video controls. Embedded players manage their own available audio and subtitle tracks.');
@@ -21,8 +23,8 @@ export function PlayerHeader({ onClose }: { onClose: () => void }) {
   </View>;
 }
 
-function Action({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={s.action}><Ionicons name={icon} color="#D5D5D5" size={21}/><Text style={s.actionText}>{label}</Text></Pressable>;
+function Action({ icon, label, onPress, active = false }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; active?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => [s.action, active && { borderColor: C.accent, backgroundColor: '#FF936F20' }, pressed && { opacity: .7, transform: [{ scale: .97 }] }]}><Ionicons name={icon} color={active ? C.accent : WHITE} size={21}/><Text style={[s.actionText, active && { color: C.accent }]}>{label}</Text></Pressable>;
 }
 
 function CastPortrait({ api, person }: { api: Api; person: NonNullable<Movie['cast']>[number] }) {
@@ -56,6 +58,7 @@ export default function PlayerDetails({ api, movie, seasons, season, episode, ep
   const [relatedError, setRelatedError] = useState(false);
   const [retry, setRetry] = useState(0);
   const selected = seasons.find(item => Number(item.seasonNumber) === season);
+  const next = movie.series ? nextEpisode(seasons, season, episode) : undefined;
   const cast = movie.cast?.length ? movie.cast : castData;
   useEffect(() => {
     if (movie.cast?.length) return;
@@ -80,9 +83,9 @@ export default function PlayerDetails({ api, movie, seasons, season, episode, ep
       <View style={s.titleRow}><Text style={s.title}>{movie.title}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Information about ${movie.title}`} onPress={() => onInfo(movie)} style={s.info}><Text style={s.infoText}>Info</Text><Ionicons name="chevron-forward" color={MUTED} size={19}/></Pressable></View>
       <View style={s.metadata}><Ionicons name={movie.series ? 'tv' : 'film'} size={15} color="#777B80"/>{!!movie.score && movie.score !== 'N/A' && <><Text style={s.separator}>|</Text><Ionicons name="star" size={15} color="#DFBA3B"/><Text style={s.rating}>{movie.score}</Text></>}{metadata.map((item, index) => <React.Fragment key={`${item}-${index}`}><Text style={s.separator}>|</Text><Text style={s.metaText}>{item}</Text></React.Fragment>)}</View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.actions}>
-        <Action icon={saved ? 'checkmark' : 'list-outline'} label={saved ? 'In my list' : 'Add to list'} onPress={() => onToggleSaved(movie)}/>
+        <Action icon={saved ? 'checkmark' : 'add'} label={saved ? 'In my list' : 'Add to My List'} active={saved} onPress={() => onToggleSaved(movie)}/>
         <Action icon="share-outline" label="Share" onPress={() => void share()}/>
-        <Action icon="download-outline" label="Download" onPress={() => Alert.alert('Download unavailable', 'This source does not provide authorized offline downloads.')}/>
+        {next && <Action icon="play-skip-forward" label="Next episode" active onPress={() => onSelectEpisode(next.season, next.episode)}/>}
         <Action icon="reader-outline" label="View more" onPress={() => onInfo(movie)}/>
         <Action icon="copy-outline" label="Mini player" onPress={onMini}/>
       </ScrollView>
@@ -92,7 +95,7 @@ export default function PlayerDetails({ api, movie, seasons, season, episode, ep
         {movie.series && !!selected?.episodes.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.episodeRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Show all episodes" onPress={() => setPicker('episodes')} style={s.episode}><Text style={s.episodeText}>All</Text></Pressable>
           {selected.episodes.map(item => { const active = Number(item.episodeNumber) === episode; return <Pressable key={item.id || item.episodeNumber} accessibilityRole="button" accessibilityState={{ selected: active }} accessibilityLabel={`Episode ${item.episodeNumber}: ${item.title}`} onPress={() => onSelectEpisode(season, Number(item.episodeNumber))} style={s.episode}>
-            {active && <LinearGradient colors={['#123D49', '#164C31']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}/>}
+            {active && <LinearGradient colors={['#49304D', '#694E80']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}/>}
             <Text style={[s.episodeText, active && s.activeEpisodeText]}>{String(item.episodeNumber).padStart(2, '0')}</Text>
           </Pressable>; })}
         </ScrollView>}
@@ -107,9 +110,9 @@ export default function PlayerDetails({ api, movie, seasons, season, episode, ep
 }
 
 const s = StyleSheet.create({
-  header: { height: 48, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 11 }, headerButton: { width: 42, height: 44, justifyContent: 'center' }, help: { minWidth: 40, alignItems: 'center', justifyContent: 'center' }, helpText: { color: '#C9C9C9', fontSize: 10, marginTop: 1 },
-  details: { flex: 1, backgroundColor: '#101010' }, content: { paddingBottom: 36 }, titleRow: { paddingHorizontal: 14, paddingTop: 13, flexDirection: 'row', alignItems: 'center', gap: 9 }, title: { color: WHITE, fontSize: 19, lineHeight: 24, fontWeight: '800', flexShrink: 1 }, info: { flexDirection: 'row', alignItems: 'center', minHeight: 32 }, infoText: { color: MUTED, fontSize: 13 }, metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 4, rowGap: 4, paddingHorizontal: 14, marginTop: 5 }, separator: { color: '#535353', fontSize: 13 }, rating: { color: '#DFBA3B', fontSize: 13 }, metaText: { color: MUTED, fontSize: 12 },
-  actions: { gap: 9, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8 }, action: { height: 41, borderRadius: 24, backgroundColor: '#292929', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }, actionText: { color: '#D0D0D0', fontSize: 13 }, resources: { paddingTop: 24, paddingBottom: 27 }, resourceHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, marginBottom: 12 }, heading: { color: WHITE, fontSize: 18, fontWeight: '700' }, resourceNote: { color: MUTED, fontSize: 11, flexShrink: 1 }, resourceHelp: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' }, selectors: { flexDirection: 'row', gap: 10, paddingHorizontal: 14 }, selector: { borderWidth: 1, borderColor: '#3C3C3C', borderRadius: 5, minHeight: 42, maxWidth: '58%', paddingHorizontal: 11, gap: 8, flexDirection: 'row', alignItems: 'center' }, selectorText: { color: '#D1D1D1', fontSize: 14, flexShrink: 1 }, episodeRow: { paddingHorizontal: 14, gap: 10, paddingTop: 13 }, episode: { width: 54, height: 54, borderRadius: 5, backgroundColor: '#282828', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, episodeText: { color: '#CFCFCF', fontSize: 14 }, activeEpisodeText: { color: '#40DAAD', fontWeight: '800' }, notice: { color: MUTED, fontSize: 12, lineHeight: 18 },
+  header: { height: 48, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 11 }, headerButton: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#241B3399', alignItems: 'center', justifyContent: 'center' }, help: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, helpText: { color: '#C9C9C9', fontSize: 10, marginTop: 1 },
+  details: { flex: 1, backgroundColor: C.bg }, content: { paddingBottom: 36 }, titleRow: { paddingHorizontal: 14, paddingTop: 13, flexDirection: 'row', alignItems: 'center', gap: 9 }, title: { color: WHITE, fontSize: 19, lineHeight: 24, fontWeight: '800', flexShrink: 1 }, info: { flexDirection: 'row', alignItems: 'center', minHeight: 32 }, infoText: { color: MUTED, fontSize: 13 }, metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 4, rowGap: 4, paddingHorizontal: 14, marginTop: 5 }, separator: { color: '#535353', fontSize: 13 }, rating: { color: '#DFBA3B', fontSize: 13 }, metaText: { color: MUTED, fontSize: 12 },
+  actions: { gap: 9, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8 }, action: { minHeight: 46, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }, actionText: { color: WHITE, fontSize: 13, fontWeight: '600' }, resources: { paddingTop: 24, paddingBottom: 27 }, resourceHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, marginBottom: 12 }, heading: { color: WHITE, fontSize: 18, fontWeight: '700' }, resourceNote: { color: MUTED, fontSize: 11, flexShrink: 1 }, resourceHelp: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, selectors: { flexDirection: 'row', gap: 10, paddingHorizontal: 14 }, selector: { borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, borderRadius: 14, minHeight: 46, maxWidth: '58%', paddingHorizontal: 11, gap: 8, flexDirection: 'row', alignItems: 'center' }, selectorText: { color: '#D1D1D1', fontSize: 14, flexShrink: 1 }, episodeRow: { paddingHorizontal: 14, gap: 10, paddingTop: 13 }, episode: { width: 54, height: 54, borderRadius: 14, backgroundColor: C.panel, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, episodeText: { color: '#CFCFCF', fontSize: 14 }, activeEpisodeText: { color: C.accent, fontWeight: '800' }, notice: { color: MUTED, fontSize: 12, lineHeight: 18 },
   forYouHeader: { marginHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#292929', marginTop: 5, marginBottom: 10 }, forYou: { color: WHITE, fontSize: 19, fontWeight: '800', paddingBottom: 12, borderBottomWidth: 3, borderBottomColor: WHITE, alignSelf: 'flex-start' }, posterGrid: { paddingHorizontal: 14, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }, posterCard: { width: '31.5%', marginBottom: 18 }, poster: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, backgroundColor: '#252525' }, posterTitle: { color: WHITE, fontSize: 11, lineHeight: 15, fontWeight: '600', marginTop: 7 }, posterMeta: { color: MUTED, fontSize: 10, marginTop: 4 }, skeleton: { backgroundColor: '#242424' }, skeletonText: { width: '70%', height: 10, backgroundColor: '#242424', borderRadius: 3, marginTop: 10 }, relatedEmpty: { padding: 20, alignItems: 'center', gap: 12 }, retry: { color: GREEN, fontWeight: '700', padding: 8 },
   cast: { marginTop: 10, paddingHorizontal: 14 }, castRow: { gap: 14, paddingTop: 16 }, castCard: { width: 88 }, castPhoto: { width: 88, height: 110, borderRadius: 10, overflow: 'hidden', backgroundColor: '#252525', justifyContent: 'center', alignItems: 'center' }, initials: { color: GREEN, fontSize: 22, fontWeight: '700' }, castName: { color: WHITE, fontSize: 11, fontWeight: '700', marginTop: 7 }, castRole: { color: MUTED, fontSize: 10, lineHeight: 14, marginTop: 4 }, modalShade: { flex: 1, backgroundColor: '#0009', justifyContent: 'flex-end' }, sheet: { padding: 20, paddingBottom: 32, backgroundColor: '#191919', borderTopLeftRadius: 18, borderTopRightRadius: 18 }, sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }, sheetChoice: { paddingVertical: 15, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#353535', gap: 5 },
 });

@@ -9,6 +9,9 @@ export function spotlight(sections: Shelf[], offset: number, count = 8): Movie[]
     if (movie && !seen.has(movie.id) && (movie.poster || movie.backdrop)) { seen.add(movie.id); pool.push(movie); }
   }
   if (!pool.length) return [];
-  const start = ((offset % pool.length) + pool.length) % pool.length;
-  return [...pool.slice(start), ...pool.slice(0, start)].slice(0, count);
+  // Prefer complete, rated widescreen artwork, retaining sparse catalogues as a fallback.
+  const preferred = pool.filter(movie => movie.backdrop && movie.title && movie.title !== 'Untitled' && !movie.title.endsWith('...') && Number(movie.score) > 0);
+  const selection = preferred.length >= 3 ? preferred : pool;
+  const start = ((offset % selection.length) + selection.length) % selection.length;
+  return [...selection.slice(start), ...selection.slice(0, start)].slice(0, count);
 }

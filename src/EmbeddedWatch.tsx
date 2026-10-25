@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { BrandMark } from './Brand';
 import { Api } from './api';
+import { colors as C } from './theme';
 import type { Movie, Season } from './catalog';
 import EmbedSurface, { type EmbedSurfaceHandle } from './EmbedSurface';
 import { readPlayerEvent, streamingProvider as provider } from './providers/embedded';
@@ -122,7 +123,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
           setError(message); setLoading(false);
         }} onMessage={receive}/>}
       {(busy || loading) && !error && <View pointerEvents="none" style={styles.brandOverlay}><BrandMark size={mini ? 36 : 54}/></View>}
-      {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={24} color="#35E8A5"/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
+      {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={24} color={C.accent}/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
       {audioNotice && !mini && <View pointerEvents="none" style={styles.audioNotice}><Text style={styles.audioNoticeText}>Audio language options unavailable</Text></View>}
     </View>
     {!mini && !fullscreen && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={season} episode={episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={choose} onAudio={showAudioNotice} audioLabel="Audio language" onMini={onMini}/>}
@@ -134,7 +135,7 @@ const styles = StyleSheet.create({
   player: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000', overflow: 'hidden', flexShrink: 0 },
   miniPlayer: { flex: 1, width: '100%', height: '100%', aspectRatio: undefined },
   fullscreenPlayer: { ...StyleSheet.absoluteFill, width: '100%', height: '100%', aspectRatio: undefined },
-  fullscreenAudioButton: { position: 'absolute', zIndex: 3, top: 10, left: 10, minHeight: 34, paddingHorizontal: 9, borderRadius: 8, backgroundColor: '#0009', flexDirection: 'row', alignItems: 'center', gap: 5 }, audioButtonText: { color: '#FFF', fontSize: 10, fontWeight: '600' },
+  fullscreenAudioButton: { position: 'absolute', zIndex: 3, top: 10, left: 10, minHeight: 44, paddingHorizontal: 14, borderRadius: 16, backgroundColor: '#241B33CC', borderWidth: 1, borderColor: '#B8A1FF40', flexDirection: 'row', alignItems: 'center', gap: 5 }, audioButtonText: { color: '#FFF', fontSize: 10, fontWeight: '600' },
   audioNotice: { position: 'absolute', zIndex: 4, bottom: 45, left: 12, right: 12, alignItems: 'center' }, audioNoticeText: { color: '#FFF', backgroundColor: '#252525F0', overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, fontSize: 12, textAlign: 'center' },
-  brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#101010', gap: 9 }, body: { color: '#AAA', fontSize: 12, lineHeight: 18, textAlign: 'center' }, retryButton: { backgroundColor: '#35E8A5', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 24 }, retryText: { color: '#101010', fontWeight: '700' },
+  brandOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }, errorOverlay: { ...StyleSheet.absoluteFill, padding: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#101010', gap: 9 }, body: { color: '#AAA', fontSize: 12, lineHeight: 18, textAlign: 'center' }, retryButton: { backgroundColor: C.accent, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 24 }, retryText: { color: '#101010', fontWeight: '700' },
 });

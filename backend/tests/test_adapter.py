@@ -28,6 +28,15 @@ class WatchmodeAdapterTests(unittest.TestCase):
         self.assertEqual(result['runtime'],'42 min')
         self.assertTrue(result['backdrop'].endswith('b.jpg'))
 
+    def test_metadata_languages_never_become_playback_audio_tracks(self):
+        result=self.server.map_title({'id':42,'title':'Hindi film','original_language':'hi','languages':['hi','en']})
+        self.assertNotIn('languages',result)
+
+    def test_search_preserves_original_script_without_language_or_region_filter(self):
+        with patch.object(self.server,'upstream',return_value={'title_results':[{'id':42}]} ) as upstream, patch.object(self.server,'enrich',return_value=[]):
+            self.server.search('  기생충  ')
+        self.assertEqual(upstream.call_args.args[1],{'search_field':'name','search_value':'기생충','types':'movie,tv'})
+
     def test_sources_exclude_non_web_links(self):
         data=[{'source_id':1,'name':'Provider','type':'sub','region':'US','web_url':'https://example.com/watch/1'}, {'source_id':2,'web_url':'javascript:alert(1)'}]
         with patch.object(self.server,'upstream',return_value=data):

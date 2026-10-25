@@ -1,6 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Api } from '../src/api.ts';
+import { categoryForShelf } from '../src/categories.ts';
+
+test('international shelf pagination keeps its source category', () => {
+  assert.equal(categoryForShelf('Bollywood','home'),'bollywood');
+  assert.equal(categoryForShelf('Korean Dramas','home'),'korean');
+  assert.equal(categoryForShelf('Anime','home'),'anime-jp');
+  assert.equal(categoryForShelf('Animation','home'),'anime');
+});
+
+test('home caches collections across tabs, refreshes explicitly, and isolates pages', async () => {
+  const old = globalThis.fetch; const calls=[];
+  globalThis.fetch=async url=> { calls.push(url);return new Response(JSON.stringify(url.endsWith('/user-info')?{}:{data:{list:[{title:'Bollywood',items:[{id:'42',title:'Dangal'}]}]}})); };
+  try {
+    const api=new Api('http://localhost:8000');
+    const first=await api.home('bollywood');
+    assert.equal(await api.home('bollywood'),first);
+    assert.equal(calls.length,2);
+    await api.home('bollywood',undefined,2);
+    await api.home('bollywood',undefined,1,true);
+    assert.equal(calls.length,4);
+    assert.ok(calls.some(url=>url.endsWith('/discover/bollywood?page=2')));
+    assert.equal(api.cachedHome('movies'),undefined);
+  } finally {globalThis.fetch=old;}
+});
+
+test('search preserves original-script titles in the request', async () => {
+ const old=globalThis.fetch;const calls=[];
+ globalThis.fetch=async url=>{calls.push(url);return new Response(JSON.stringify({data:{items:[]}}));};
+ try {await new Api('http://localhost:8000').search('기생충');assert.equal(new URL(calls.at(-1)).searchParams.get('q'),'기생충');} finally {globalThis.fetch=old;}
+});
 test('bootstraps one guest session before concurrent requests and includes cookies', async () => {
   const previous = globalThis.fetch; const calls = [];
   globalThis.fetch = async (url, options) => { calls.push({ url, options }); return new Response(JSON.stringify(url.endsWith('/user-info') ? { logged_in: false } : { code: 0, data: { items: [{ subjectId: '123', title: 'Result' }] } }), { headers: { 'Content-Type': 'application/json' } }); };

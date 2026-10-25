@@ -1,9 +1,10 @@
-import { backendUrl, items, movie, shelves, validateStream, type Movie, type Season, type Stream } from './catalog.ts';
+import { backendUrl, items, movie, shelves, validateStream, type Movie, type Season, type Stream, type Shelf } from './catalog.ts';
 
 export class Api {
   base: string;
   readonly provider = 'watchmode';
   private ready: Promise<unknown> | null = null;
+  private collections = new Map<string, { at: number; shelves: Shelf[] }>();
   constructor(base: string) { this.base = backendUrl(base); }
   async request(path: string, signal?: AbortSignal, method = 'GET', body?: unknown): Promise<any> {
     const controller = new AbortController();
@@ -42,7 +43,23 @@ export class Api {
     if (!this.ready) this.ready = this.request('/user-info').catch(e => { this.ready = null; throw e; });
     return this.ready;
   }
-  async home(category: string, signal?: AbortSignal, page = 1) { await this.session(); return shelves((await this.request(category === 'archive' ? '/archive' : `/discover/${category}?page=${page}`, signal)).data); }
+  cachedHome(category: string, page = 1): Shelf[] | undefined {
+    const cached = this.collections.get(`${category}:${page}`);
+    return cached && Date.now() - cached.at < 300000 ? cached.shelves : undefined;
+  }
+  async home(category: string, signal?: AbortSignal, page = 1, refresh = false) {
+    const cached = !refresh && this.cachedHome(category, page);
+    if (cached) return cached;
+    await this.session();
+    const result = shelves((await this.request(category === 'archive' ? '/archive' : `/discover/${category}?page=${page}`, signal)).data);
+    if (!signal?.aborted) {
+      const key = `${category}:${page}`;
+      this.collections.delete(key);
+      this.collections.set(key, { at: Date.now(), shelves: result });
+      if (this.collections.size > 30) this.collections.delete(this.collections.keys().next().value!);
+    }
+    return result;
+  }
   async portrait(name: string, signal?: AbortSignal): Promise<{ avatar: string; source: string }> { return (await this.request(`/portrait?name=${encodeURIComponent(name)}`, signal)).data; }
   async credits(id: string, signal?: AbortSignal): Promise<NonNullable<Movie['cast']>> { return (await this.request(`/credits/${encodeURIComponent(id)}`, signal)).data?.cast || []; }
   async recommendations(id: string, signal?: AbortSignal) { await this.session(); return items((await this.request(`/recommendations/${encodeURIComponent(id)}`, signal)).data); }
