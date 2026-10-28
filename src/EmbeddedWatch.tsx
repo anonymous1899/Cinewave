@@ -13,6 +13,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { useLandscape } from './useLandscape';
 import { useEmbeddedFullscreen } from './useEmbeddedFullscreen';
 import PlayerDetails, { PlayerHeader } from './PlayerDetails';
+import EmbeddedAudioMenu from './EmbeddedAudioMenu';
 
 type Playback = { movie: Movie; season: number; episode: number };
 type Progress = Playback & { seconds: number; event?: string };
@@ -46,10 +47,8 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   const resume = useRef(progress);
   const initialResume = progress?.season === playback.season && progress.episode === playback.episode ? progress.seconds : 0;
   const [startAt, setStartAt] = useState(initialResume);
-  const [audioNotice, setAudioNotice] = useState(false);
-  const audioNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [audioMenu, setAudioMenu] = useState(false);
   useEffect(() => { latest.current = onProgress; }, [onProgress]);
-  useEffect(() => () => { if (audioNoticeTimer.current) clearTimeout(audioNoticeTimer.current); }, []);
 
   useEffect(() => {
     const c = new AbortController(); setBusy(!playback.movie.tmdbId); setError(''); setEpisodeError('');
@@ -107,9 +106,7 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
   }
   function retryPlayer() { setError(''); setLoading(true); setRetry(n => n + 1); }
   function showAudioNotice() {
-    setAudioNotice(true);
-    if (audioNoticeTimer.current) clearTimeout(audioNoticeTimer.current);
-    audioNoticeTimer.current = setTimeout(() => setAudioNotice(false), 2200);
+    setAudioMenu(true);
   }
 
   return <SafeAreaView edges={mini || fullscreen ? [] : ['top']} style={styles.screen}>
@@ -124,9 +121,9 @@ export default function EmbeddedWatch({ api, playback, progress, onProgress, onC
         }} onMessage={receive}/>}
       {(busy || loading) && !error && <View pointerEvents="none" style={styles.brandOverlay}><BrandMark size={mini ? 36 : 54}/></View>}
       {!!error && <View accessibilityRole="alert" style={styles.errorOverlay}><Ionicons name="alert-circle-outline" size={24} color={C.accent}/><Text style={styles.body}>{error}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={retryPlayer}><Text style={styles.retryText}>Retry player</Text></Pressable></View>}
-      {audioNotice && !mini && <View pointerEvents="none" style={styles.audioNotice}><Text style={styles.audioNoticeText}>Audio language options unavailable</Text></View>}
     </View>
     {!mini && !fullscreen && <PlayerDetails key={movie.id} api={api} movie={movie} seasons={seasons} season={season} episode={episode} episodeError={episodeError} saved={saved} onToggleSaved={onToggleSaved} onInfo={onInfo} onSelectTitle={onSelectTitle} onSelectEpisode={choose} onAudio={showAudioNotice} audioLabel="Audio language" onMini={onMini}/>}
+    {audioMenu && <EmbeddedAudioMenu key={`${selection.tmdbId}:${selection.kind}:${selection.season}:${selection.episode}`} visible selection={selection} onClose={() => setAudioMenu(false)}/>}
   </SafeAreaView>;
 }
 

@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VideoView, useVideoPlayer, isPictureInPictureSupported, type AudioTrack, type SubtitleTrack } from 'expo-video';
 import { Api } from './api';
 import { usePlayerBrightness } from './usePlayerBrightness';
+import { languageName, normalizeLanguage, audioKey, selectedAudioKey } from './audioLanguage';
 import type { Movie, Season, Stream } from './catalog';
 import { colors as C } from './theme';
 import PlayerDetails, { PlayerHeader } from './PlayerDetails';
@@ -34,9 +35,7 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 function lang(track: AudioTrack | SubtitleTrack, index: number) {
   if (track.label?.trim()) return track.label.trim();
-  const code = track.language?.split(/[-_]/)[0]?.toLowerCase();
-  const names: Record<string, string> = { ar:'Arabic', de:'German', en:'English', es:'Spanish', fr:'French', hi:'Hindi', it:'Italian', ja:'Japanese', ko:'Korean', pt:'Portuguese', ru:'Russian', ta:'Tamil', te:'Telugu', tr:'Turkish', ur:'Urdu', zh:'Chinese' };
-  return (code && names[code]) || track.language || `Track ${index + 1}`;
+  return languageName(track.language || '') || `Track ${index + 1}`;
 }
 function clock(seconds: number) { if (!Number.isFinite(seconds) || seconds < 0) return '0:00'; const n = Math.floor(seconds); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; }
 function Sheet({ visible, title, children, onClose }: { visible: boolean; title: string; children: React.ReactNode; onClose: () => void }) {
@@ -66,7 +65,7 @@ function NativePlayer({ stream, playback, resume, onProgress, landscape, mini, o
   useEffect(() => { latestProgress.current = onProgress; }, [onProgress]);
   const { status, error } = useEvent(player, 'statusChange', { status: player.status }); const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const [current, setCurrent] = useState(resume); const [buffered, setBuffered] = useState(0); const [audioTracks, setAudioTracks] = useState<AudioTrack[]>([]); const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>([]);
-  const [audioResolved, setAudioResolved] = useState(false); const [audioLanguage, setAudioLanguage] = useState(''); const [subtitleLanguage, setSubtitleLanguage] = useState('off');
+  const [audioLanguage, setAudioLanguage] = useState(''); const [subtitleLanguage, setSubtitleLanguage] = useState('off');
   const [picker, setPicker] = useState<Picker>(null); const [controls, setControls] = useState(true); const [scale, setScale] = useState<'contain' | 'cover' | 'fill'>('contain');
   const [speed, setSpeed] = useState(1); const [locked, setLocked] = useState(false); const [gestureHint, setGestureHint] = useState<GestureHint>(null); const [volume, setVolume] = useState(player.volume); const [toast, setToast] = useState(''); const [loadTimedOut, setLoadTimedOut] = useState(false);
   const [sleepMinutes, setSleepMinutes] = useState(0); const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,37 +78,65 @@ function NativePlayer({ stream, playback, resume, onProgress, landscape, mini, o
   const flashHint = useCallback((hint: GestureHint) => { setGestureHint(hint); if (hintTimer.current) clearTimeout(hintTimer.current); hintTimer.current = setTimeout(() => setGestureHint(null), 1100); }, []);
   const reveal = useCallback(() => { setControls(true); if (controlsTimer.current) clearTimeout(controlsTimer.current); if (player.playing && !locked) controlsTimer.current = setTimeout(() => setControls(false), 3000); }, [locked, player]);
   useEffect(() => { reveal(); return () => { if (controlsTimer.current) clearTimeout(controlsTimer.current); }; }, [reveal]);
-  useEffect(() => { if (status === 'readyToPlay') { setLoadTimedOut(false); setAudioTracks(player.availableAudioTracks); setSubtitleTracks(player.availableSubtitleTracks); setAudioResolved(true); return; } if (status !== 'loading') return; const timeout = setTimeout(() => setLoadTimedOut(true), 30000); return () => clearTimeout(timeout); }, [status, player]);
+  useEffect(() => { if (status === 'readyToPlay') { setLoadTimedOut(false); setAudioTracks(player.availableAudioTracks); setSubtitleTracks(player.availableSubtitleTracks); setAudioLanguage(selectedAudioKey(player.audioTrack, player.availableAudioTracks)); return; } if (status !== 'loading') return; const timeout = setTimeout(() => setLoadTimedOut(true), 30000); return () => clearTimeout(timeout); }, [status, player]);
   useEffect(() => { AsyncStorage.getItem(SPEED_PREF).then(value => { if (value) { const parsed = Number(value); if (SPEEDS.includes(parsed)) { setSpeed(parsed); player.playbackRate = parsed; } } }).catch(() => {}); }, [player]);
   useEffect(() => {
+    let active = true;
     const source = player.addListener('sourceLoad', async ({ availableAudioTracks, availableSubtitleTracks }) => {
-      setAudioTracks(availableAudioTracks); setSubtitleTracks(availableSubtitleTracks); setAudioResolved(true);
-      const [preferredAudio, preferredSubtitle] = await Promise.all([AsyncStorage.getItem(AUDIO_PREF).catch(() => null), AsyncStorage.getItem(SUBTITLE_PREF).catch(() => null)]);
-      const audio = availableAudioTracks.find(track => track.language === preferredAudio) || availableAudioTracks.find(track => track.isDefault) || null;
+      setAudioTracks(availableAudioTracks); setSubtitleTracks(availableSubtitleTracks);
+      // Start with the engine's actual default; a saved preference must not force a new title.
+      setAudioLanguage(selectedAudioKey(player.audioTrack, availableAudioTracks));
+      const preferredSubtitle = await AsyncStorage.getItem(SUBTITLE_PREF).catch(() => null);
+      if (!active) return;
       const captions = preferredSubtitle && preferredSubtitle !== 'off' ? availableSubtitleTracks.find(track => track.language === preferredSubtitle) || null : null;
-      if (audio) { player.audioTrack = audio; setAudioLanguage(audio.language || audio.label || ''); }
       if (preferredSubtitle === 'off' || (preferredSubtitle && !captions)) { player.subtitleTrack = null; setSubtitleLanguage('off'); }
       else if (captions) { player.subtitleTrack = captions; setSubtitleLanguage(captions.language || captions.label || ''); }
     });
     const time = player.addListener('timeUpdate', ({ currentTime, bufferedPosition }) => { setCurrent(currentTime); setBuffered(bufferedPosition); if (Math.abs(currentTime - lastSaved.current) >= 8) { lastSaved.current = currentTime; latestProgress.current({ ...playback, seconds: currentTime, duration: player.duration }); } });
-    const audio = player.addListener('audioTrackChange', ({ audioTrack }) => setAudioLanguage(audioTrack?.language || audioTrack?.label || ''));
+    const audio = player.addListener('audioTrackChange', ({ audioTrack }) => setAudioLanguage(selectedAudioKey(audioTrack, player.availableAudioTracks)));
+    const availableAudio = player.addListener('availableAudioTracksChange', ({ availableAudioTracks }) => { setAudioTracks(availableAudioTracks); setAudioLanguage(selectedAudioKey(player.audioTrack, availableAudioTracks)); });
+    const availableSubtitles = player.addListener('availableSubtitleTracksChange', ({ availableSubtitleTracks }) => setSubtitleTracks(availableSubtitleTracks));
     const subtitle = player.addListener('subtitleTrackChange', ({ subtitleTrack }) => setSubtitleLanguage(subtitleTrack?.language || subtitleTrack?.label || 'off'));
     const playing = player.addListener('playingChange', ({ isPlaying: playingNow }) => { if (!playingNow) latestProgress.current({ ...playback, seconds: player.currentTime, duration: player.duration, event: 'pause' }); });
     const ended = player.addListener('playToEnd', () => { latestProgress.current({ ...playback, seconds: player.duration, duration: player.duration, event: 'ended' }); onEnded(autoplay); });
-    return () => { source.remove(); time.remove(); audio.remove(); subtitle.remove(); playing.remove(); ended.remove(); };
+    return () => { active = false; source.remove(); time.remove(); audio.remove(); availableAudio.remove(); availableSubtitles.remove(); subtitle.remove(); playing.remove(); ended.remove(); };
   }, [autoplay, onEnded, playback, player]);
   useEffect(() => { if (status !== 'readyToPlay' || didResume.current) return; didResume.current = true; if (resume > 0) player.currentTime = resume; }, [player, resume, status]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); if (hintTimer.current) clearTimeout(hintTimer.current); }, []);
   useEffect(() => { if (!sleepMinutes) return; const handle = setTimeout(() => { player.pause(); setToast('Sleep timer paused playback'); setSleepMinutes(0); }, sleepMinutes * 60 * 1000); return () => clearTimeout(handle); }, [player, sleepMinutes]);
   const showToast = useCallback((text: string) => { setToast(text); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(''), 2200); }, []);
-  const audioChoices: TrackChoice[] = [...new Map(audioTracks.map((track, index) => { const label = lang(track, index); return [(track.language || label).toLowerCase(), { key: track.language || track.id || String(index), label, track } as TrackChoice]; })).values()];
+  const audioChoices: TrackChoice[] = audioTracks.map((track, index) => ({ key: audioKey(track, index), label: lang(track, index), track }));
   const subtitleChoices: TrackChoice[] = [{ key: 'off', label: 'Off', track: null }, ...new Map(subtitleTracks.map((track, index) => { const label = lang(track, index); return [(track.language || label).toLowerCase(), { key: track.language || track.id || String(index), label, track } as TrackChoice]; })).values()];
   const audioLabel = audioChoices.find(choice => choice.key === audioLanguage || choice.track?.language === audioLanguage)?.label || 'Audio';
   const subtitleLabel = subtitleLanguage === 'off' ? 'Subtitles off' : subtitleChoices.find(choice => choice.key === subtitleLanguage || choice.track?.language === subtitleLanguage)?.label || 'Subtitles';
   const qualityChoices = useMemo(() => [{ key: 'auto', label: 'Auto', detail: 'Provider-selected quality' }, ...(stream.qualityList || []).map(q => ({ key: q, label: q })), ...(stream.variants || []).map(v => ({ key: v.id, label: v.label }))].filter((item, index, list) => list.findIndex(other => other.key === item.key) === index), [stream]);
-  const showAudio = useCallback(() => { reveal(); if (audioChoices.length > 1) setPicker('audio'); else { setPicker(null); showToast(audioResolved && audioTracks.length ? 'No dubbed audio available for this title.' : 'Audio language options unavailable'); } }, [audioChoices.length, audioTracks.length, audioResolved, reveal, showToast]);
+  const showAudio = useCallback(() => { reveal(); setPicker('audio'); }, [reveal]);
   useEffect(() => { registerAudioControl(showAudio, audioLabel, () => player.currentTime); return () => registerAudioControl(() => {}, '', () => 0); }, [registerAudioControl, showAudio, audioLabel, player]);
-  const selectAudio = async (choice: TrackChoice) => { if (!choice.track) return; const at = player.currentTime; player.audioTrack = choice.track as AudioTrack; setAudioLanguage(choice.key); await AsyncStorage.setItem(AUDIO_PREF, choice.track.language || '').catch(() => {}); requestAnimationFrame(() => { if (Math.abs(player.currentTime - at) > 1) player.currentTime = at; }); setPicker(null); reveal(); };
+  const audioSwitch = useRef(false);
+  const audioMounted = useRef(true);
+  const [audioSwitching, setAudioSwitching] = useState(false);
+  useEffect(() => { audioMounted.current = true; return () => { audioMounted.current = false; }; }, []);
+  const selectAudio = async (choice: TrackChoice) => {
+    if (!choice.track || audioSwitch.current) return;
+    audioSwitch.current = true; setAudioSwitching(true);
+    let previous: { at: number; captions: SubtitleTrack | null; audio: AudioTrack | null } | null = null;
+    try {
+      const at = player.currentTime; const captions = player.subtitleTrack;
+      previous = { at, captions, audio: player.audioTrack };
+      player.audioTrack = choice.track as AudioTrack;
+      // This changes a track in the same source; do not remount the player or rotate it.
+      if (Math.abs(player.currentTime - at) > 1) player.currentTime = at;
+      if (player.subtitleTrack !== captions) player.subtitleTrack = captions;
+      setAudioLanguage(choice.key);
+      await AsyncStorage.setItem(AUDIO_PREF, normalizeLanguage(choice.track.language || '')).catch(() => {});
+      if (!audioMounted.current) return;
+      setPicker(null); reveal();
+    } catch {
+      if (!audioMounted.current) return;
+      try { if (previous) { player.audioTrack = previous.audio; player.subtitleTrack = previous.captions; player.currentTime = previous.at; setAudioLanguage(selectedAudioKey(previous.audio, player.availableAudioTracks)); } } catch { /* Keep the existing player mounted. */ }
+      showToast('Audio language could not be changed. Your current source is still available.');
+    } finally { audioSwitch.current = false; if (audioMounted.current) setAudioSwitching(false); }
+  };
   const selectSubtitle = async (choice: TrackChoice) => { player.subtitleTrack = choice.track as SubtitleTrack | null; setSubtitleLanguage(choice.key); await AsyncStorage.setItem(SUBTITLE_PREF, choice.key).catch(() => {}); setPicker(null); reveal(); };
   const chooseSpeed = async (value: string) => { const next = Number(value); setSpeed(next); player.playbackRate = next; await AsyncStorage.setItem(SPEED_PREF, value).catch(() => {}); setPicker(null); };
   const chooseQuality = (value: string) => { onQuality(value === 'auto' ? '' : value, player.currentTime); setPicker(null); };
@@ -164,7 +191,7 @@ function NativePlayer({ stream, playback, resume, onProgress, landscape, mini, o
     {locked && !mini && <Pressable accessibilityRole="button" accessibilityLabel="Unlock player controls" onPress={() => { setLocked(false); reveal(); showToast('Controls unlocked'); }} style={styles.lockUnlock}><Ionicons name="lock-closed" size={18} color="#FFF"/></Pressable>}
     {!!toast && !mini && <View pointerEvents="none" style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>}
     {mini && <View pointerEvents="box-none" style={styles.miniControls}><Pressable accessibilityLabel={isPlaying ? 'Pause' : 'Play'} onPress={() => isPlaying ? player.pause() : player.play()} style={styles.miniPlay}><Ionicons name={isPlaying ? 'pause' : 'play'} size={22} color="#FFF"/></Pressable><View style={styles.miniProgress}><View style={{ width: `${duration ? Math.min(100, current / duration * 100) : 0}%`, height: 2, backgroundColor: C.accent }}/></View></View>}
-    <Sheet visible={picker === 'audio'} title="AUDIO LANGUAGE" onClose={() => setPicker(null)}>{audioChoices.length ? <ChoiceList choices={audioChoices.map(x => ({ key: x.key, label: x.label }))} selected={audioLanguage} onPick={key => { const choice = audioChoices.find(x => x.key === key); if (choice) void selectAudio(choice); }}/>:<Text style={styles.emptySheet}>{audioResolved ? 'No dubbed audio available for this title.' : 'Audio language options unavailable'}</Text>}</Sheet>
+    <Sheet visible={picker === 'audio'} title="AUDIO LANGUAGE" onClose={() => setPicker(null)}>{audioSwitching && <ActivityIndicator color={C.accent}/>}<View pointerEvents={audioSwitching ? 'none' : 'auto'}>{audioChoices.length ? <ChoiceList choices={audioChoices.map(x => ({ key: x.key, label: x.label }))} selected={audioLanguage} onPick={key => { const choice = audioChoices.find(x => x.key === key); if (choice) void selectAudio(choice); }}/>:<Text style={styles.emptySheet}>Audio language options unavailable. This player has not exposed selectable tracks.</Text>}</View></Sheet>
     <Sheet visible={picker === 'subtitles'} title="SUBTITLES" onClose={() => setPicker(null)}><ChoiceList choices={subtitleChoices.map(x => ({ key: x.key, label: x.label }))} selected={subtitleLanguage} onPick={key => { const choice = subtitleChoices.find(x => x.key === key); if (choice) void selectSubtitle(choice); }}/></Sheet>
     <Sheet visible={picker === 'settings'} title="PLAYBACK SETTINGS" onClose={() => setPicker(null)}>
       <ScrollView style={{ maxHeight: 490 }} showsVerticalScrollIndicator={false}>

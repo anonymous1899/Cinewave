@@ -47,3 +47,11 @@ Collections are cached in memory for five minutes, isolated by category and page
 App-owned player controls use the shared coral/purple theme with larger touch targets. Public-file playback supports real brightness changes that restore the previous setting on exit; PiP is shown only when the device supports it. Next Episode appears only when another episode exists. The nonfunctional Download action has been removed. VidSrc's embedded controls, supported track options, URLs, and fullscreen architecture are unchanged; the app does not fabricate or remotely control unsupported embedded options.
 
 `expo-image` and `expo-brightness` were added with Expo's SDK-compatible installer. Installed APKs require a new native build to include these modules. Android JavaScript export is a compilation check, not a replacement APK or physical-device test.
+
+## Audio language capabilities
+
+VidSrc remains the default embed. The configured VidSrc and VidLink adapters document playback/resume URLs and progress events, but their public movie/TV embed contracts do not expose audio-track enumeration or selection commands. The audio menu reports this as unknown availability, never a confirmed missing dub. An on-demand capability check never starts a second video, changes the active provider, or invents track options. No automatic cross-provider dub switch is enabled without a verified track API. Movie metadata languages and VidLink's separate MAL anime sub/dub route are not evidence of selectable dubbed audio for a TMDB movie or TV episode.
+
+Native public-file playback uses the engine's default audio on a new source, listens for delayed track updates, preserves separately identified commentary/alternate tracks, and normalizes ISO language aliases. User-requested changes use expo-video's track API with duplicate-request protection, position/subtitle preservation and rollback on setter errors. Saved language preferences are retained but are no longer forced onto a new title.
+
+Review references: https://vsembed.ru/vidsrc/docs/ and https://vidlink.pro/. A native development build does not make an unsupported embedded audio API available. These JavaScript changes add no native dependency; the earlier custom Android fullscreen patch still requires Cinewave's Android binary rather than Expo Go.
